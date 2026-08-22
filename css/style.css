@@ -465,6 +465,37 @@ input[type="range"] {
   margin-top: 10px;
 }
 
+/* ---------- Walkthrough overlay ---------- */
+.walkthrough-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.walkthrough-overlay[hidden] { display: none; }
+.walkthrough-crosshair {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.5);
+}
+.walkthrough-hint {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 14px;
+  background: rgba(28, 26, 23, 0.72);
+  color: #fff;
+  font-size: 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
 /* ---------- Status bar ---------- */
 .statusbar {
   display: flex;

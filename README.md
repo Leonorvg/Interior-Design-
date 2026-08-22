@@ -66,6 +66,13 @@ Building in phases per the project spec.
   world grid, so it never actually lined up with the walls or read as
   anything but a flat color - both are fixed by building the floor/ceiling
   geometry directly in world coordinates instead.
+- **Phase 8 (done):** "Walk" in the top bar drops you into first-person mode
+  at 1.6m eye height, starting at the room's center and facing it. Mouse
+  looks around (via pointer lock - click Walk again or press Esc to leave),
+  WASD/arrow keys move at a fixed speed parallel to the floor regardless of
+  where you're looking, so looking up/down never makes you fly. Entering
+  auto-shows the ceiling (the orbit view hides it deliberately, but you're
+  meant to see it from inside).
 
 ## Project structure
 
@@ -75,6 +82,7 @@ css/style.css      # design system
 js/model.js         # data model (createEmptyModel)
 js/store.js          # Store: state + undo/redo history
 js/viewport3d.js      # Three.js scene, camera, lights, controls, sun, lamps
+js/walkthrough.js      # first-person WASD + pointer-lock mouse look
 js/editor2d.js          # 2D canvas: underlay image, pan/zoom, walls, calibration
 js/roomBuilder.js         # extrudes walls/floor/ceiling into 3D from the model
 js/materials.js            # curated wall/ceiling colors + procedural floor textures

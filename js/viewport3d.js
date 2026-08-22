@@ -4,10 +4,12 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Walkthrough, EYE_HEIGHT } from "./walkthrough.js";
 
 export class Viewport3D {
-  constructor(container) {
+  constructor(container, callbacks = {}) {
     this.container = container;
+    this.callbacks = { onWalkthroughLockChange: () => {}, ...callbacks };
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xe9e5df);
@@ -45,11 +47,43 @@ export class Viewport3D {
     this.lampGroup.name = "lamps";
     this.scene.add(this.lampGroup);
 
+    this.walkthrough = new Walkthrough(this.camera, this.renderer.domElement, {
+      onLockChange: (locked) => this.callbacks.onWalkthroughLockChange(locked),
+    });
+    this._preWalkthroughState = null;
+    this._clock = new THREE.Clock();
+
     this._onResize = this._onResize.bind(this);
     window.addEventListener("resize", this._onResize);
 
     this._tick = this._tick.bind(this);
     this._raf = requestAnimationFrame(this._tick);
+  }
+
+  // Enters first-person walkthrough mode at eye height, roughly where the
+  // orbit camera currently is (so the transition doesn't teleport you
+  // somewhere unexpected). Call exitWalkthrough() (or press Escape, which
+  // the browser's own pointer-unlock triggers) to go back to orbit mode.
+  enterWalkthrough(startXZ) {
+    if (this.walkthrough.active) return;
+    this._preWalkthroughState = {
+      position: this.camera.position.clone(),
+      target: this.controls.target.clone(),
+    };
+    this.controls.enabled = false;
+    const start = startXZ || { x: this.camera.position.x, z: this.camera.position.z };
+    this.camera.position.set(start.x, EYE_HEIGHT, start.z);
+    this.camera.lookAt(this.controls.target.x, EYE_HEIGHT, this.controls.target.z);
+    this.walkthrough.enter();
+  }
+
+  exitWalkthrough() {
+    this.walkthrough.exit();
+    this.controls.enabled = true;
+    if (this._preWalkthroughState) {
+      this.controls.target.copy(this._preWalkthroughState.target);
+    }
+    this.controls.update();
   }
 
   _aspect() {
@@ -158,7 +192,12 @@ export class Viewport3D {
 
   _tick() {
     this._raf = requestAnimationFrame(this._tick);
-    this.controls.update();
+    const delta = this._clock.getDelta();
+    if (this.walkthrough.active) {
+      this.walkthrough.update(delta);
+    } else {
+      this.controls.update();
+    }
     this.renderer.render(this.scene, this.camera);
   }
 

@@ -18,7 +18,21 @@ const store = new Store(createEmptyModel());
 let selectedElement = null; // { kind: "wall" | "opening" | "furniture", id } | null
 
 // --- 3D viewport -----------------------------------------------------
-const viewport3d = new Viewport3D(document.getElementById("viewport-3d"));
+const walkthroughOverlay = document.getElementById("walkthrough-overlay");
+const walkthroughBtn = document.getElementById("walkthrough-btn");
+
+const viewport3d = new Viewport3D(document.getElementById("viewport-3d"), {
+  onWalkthroughLockChange: (locked) => {
+    walkthroughOverlay.hidden = !locked;
+    walkthroughBtn.classList.toggle("active", locked);
+    if (locked) {
+      roomBuilder.setCeilingVisible(true);
+      statusTip.textContent = "Walkthrough: WASD to move, mouse to look, Esc to exit.";
+    } else {
+      statusTip.textContent = TOOL_TIPS[editor2d.tool] || "Tip: drag to pan, scroll to zoom.";
+    }
+  },
+});
 const roomBuilder = new RoomBuilder(viewport3d.scene);
 const furnitureManager = new FurnitureManager(viewport3d.scene);
 
@@ -387,6 +401,22 @@ ceilingToggle.addEventListener("click", () => {
   const visible = !roomBuilder.ceilingVisible;
   roomBuilder.setCeilingVisible(visible);
   ceilingToggle.textContent = visible ? "Ceiling: on" : "Ceiling: off";
+});
+
+// --- Walkthrough: first-person WASD + mouse look ---------------------------
+walkthroughBtn.addEventListener("click", () => {
+  if (viewport3d.walkthrough.active) {
+    viewport3d.exitWalkthrough();
+    return;
+  }
+  setActiveView("3d");
+  const model = store.getModel();
+  const xs = model.walls.flatMap((w) => [w.start[0], w.end[0]]);
+  const ys = model.walls.flatMap((w) => [w.start[1], w.end[1]]);
+  const start = xs.length
+    ? { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...ys) + Math.max(...ys)) / 2 }
+    : { x: 0, z: 0 };
+  viewport3d.enterWalkthrough(start);
 });
 
 // --- Inspector: wall properties -------------------------------------------

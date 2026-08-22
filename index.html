@@ -31,6 +31,7 @@
       </div>
 
       <div class="topbar__group topbar__group--right">
+        <button id="walkthrough-btn" class="chip-btn" type="button" title="Walk through your room (WASD + mouse look)">Walk</button>
         <button id="ceiling-toggle" class="chip-btn" type="button" title="Show/hide ceiling">Ceiling: off</button>
         <button id="units-toggle" class="chip-btn" type="button" title="Toggle units">m</button>
         <div class="btn-group">
@@ -93,7 +94,12 @@
 
       <!-- Center: canvas -->
       <main class="canvas-area">
-        <div id="viewport-3d" class="viewport"></div>
+        <div id="viewport-3d" class="viewport">
+          <div id="walkthrough-overlay" class="walkthrough-overlay" hidden>
+            <div class="walkthrough-crosshair"></div>
+            <p class="walkthrough-hint">WASD to move · mouse to look · Esc to exit</p>
+          </div>
+        </div>
         <div id="editor-2d" class="viewport viewport--2d" hidden>
           <canvas id="editor2d-canvas"></canvas>
           <p id="editor2d-empty-msg" class="placeholder-text placeholder-text--center">Upload a floor plan image to begin tracing.</p>
