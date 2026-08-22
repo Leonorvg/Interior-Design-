@@ -60,11 +60,11 @@
         <section class="panel-section">
           <h2 class="panel-section__title">Tools</h2>
           <div class="tool-grid">
-            <button class="tool-btn active" type="button" title="Select">
+            <button id="tool-select-btn" class="tool-btn active" type="button" title="Select (V)">
               <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 2l16 8-7 1.5L11 19z"/></svg>
               <span>Select</span>
             </button>
-            <button class="tool-btn" type="button" title="Wall (Phase 3)" disabled>
+            <button id="tool-wall-btn" class="tool-btn" type="button" title="Wall (W)">
               <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M3 3h18v4H3zm0 14h18v4H3zm0-7h9v3H3zm11 0h7v3h-7z"/></svg>
               <span>Wall</span>
             </button>
@@ -115,7 +115,24 @@
       <aside class="panel panel--right">
         <section class="panel-section">
           <h2 class="panel-section__title">Inspector</h2>
-          <p class="placeholder-text">Select an element to see its properties.</p>
+          <p id="inspector-empty" class="placeholder-text">Select an element to see its properties.</p>
+
+          <div id="inspector-wall" class="inspector-form" hidden>
+            <div class="field-row">
+              <label class="field">Start X (m)<input id="wall-start-x" type="number" step="0.01" /></label>
+              <label class="field">Start Y (m)<input id="wall-start-y" type="number" step="0.01" /></label>
+            </div>
+            <div class="field-row">
+              <label class="field">End X (m)<input id="wall-end-x" type="number" step="0.01" /></label>
+              <label class="field">End Y (m)<input id="wall-end-y" type="number" step="0.01" /></label>
+            </div>
+            <div class="field-row">
+              <label class="field">Thickness (m)<input id="wall-thickness" type="number" step="0.01" min="0.02" /></label>
+              <label class="field">Height (m)<input id="wall-height" type="number" step="0.01" min="0.1" /></label>
+            </div>
+            <p class="field-readout">Length: <span id="wall-length-readout">—</span></p>
+            <button id="wall-delete-btn" class="btn btn--block btn--danger" type="button">Delete Wall</button>
+          </div>
         </section>
       </aside>
     </div>

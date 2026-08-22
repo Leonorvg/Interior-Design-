@@ -1,28 +1,64 @@
-// 2D floor-plan editor: shows the uploaded floor plan image as a
-// semi-transparent underlay and drives scale calibration (draw a
-// reference line, enter its real length, lock pixels-per-meter).
-// Wall/door/window tracing (Phase 3) will draw on top of this same
-// world-meter coordinate system: world (0,0) = image pixel (0,0),
-// and 1 world unit = 1 meter, always, regardless of the display-unit
-// toggle (which only affects labels/inputs).
+// 2D floor-plan editor: underlay image + scale calibration (Phase 2), plus
+// wall drawing/editing (Phase 3). Renders from the model; all mutations are
+// reported back to the caller via callbacks so this module never touches
+// the store directly - main.js owns that.
+//
+// Coordinate system: world (0,0) = image pixel (0,0), 1 world unit = 1
+// meter, always - independent of the metric/imperial display toggle.
 
 const ASSUMED_PIXELS_PER_METER = 100; // only used before calibration, for framing
 const METERS_PER_FOOT = 0.3048;
+const GRID_STEP = 0.1; // meters - grid snap granularity
+const POINT_SNAP_PX = 12; // screen px radius for snapping to existing wall points
+const RIGHT_ANGLE_SNAP_DEG = 6;
+const WALL_HIT_PX = 8;
+const ENDPOINT_HANDLE_PX = 6;
+
+function dist(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function closestPointOnSegment(p, a, b) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const lenSq = abx * abx + aby * aby;
+  let t = lenSq === 0 ? 0 : ((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return { x: a.x + abx * t, y: a.y + aby * t, t };
+}
+
+function roundTo(value, step) {
+  return Math.round(value / step) * step;
+}
 
 export class Editor2D {
-  constructor(canvas, { onCalibrationPoints, onPointerMove } = {}) {
+  constructor(canvas, callbacks = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.onCalibrationPoints = onCalibrationPoints || (() => {});
-    this.onPointerMove = onPointerMove || (() => {});
+    this.callbacks = {
+      onPointerMove: () => {},
+      onCalibrationPoints: () => {},
+      onWallSegmentAdded: () => {},
+      onWallUpdate: () => {},
+      onSelectionChange: () => {},
+      ...callbacks,
+    };
 
     this.model = null;
     this.image = null;
     this._imageSrc = null;
 
     this.camera = { offsetX: 0, offsetY: 0, zoom: 150 }; // zoom = screen px per world meter
-    this.mode = "select"; // "select" | "calibrate"
-    this.calibrationPoints = []; // world-space {x,y} points (max 2)
+    this.tool = "select"; // "select" | "calibrate" | "wall"
+
+    this.calibrationPoints = [];
+    this._wallChainLast = null; // world point or null
+    this._wallHover = null; // snapped preview point while drawing
+
+    this.selectedWallId = null;
+    this._dragEndpoint = null; // { wallId, which, current: {x,y} }
+    this._dragWholeWall = null; // { wallId, startMouseWorld, origStart, origEnd, current: {start,end} }
+    this._snapIndicator = null; // world point currently being point-snapped to, for visual feedback
 
     this._isPanning = false;
     this._panStart = null;
@@ -31,6 +67,8 @@ export class Editor2D {
 
     canvas.addEventListener("wheel", this._onWheel.bind(this), { passive: false });
     canvas.addEventListener("mousedown", this._onMouseDown.bind(this));
+    canvas.addEventListener("dblclick", this._onDblClick.bind(this));
+    canvas.addEventListener("contextmenu", this._onContextMenu.bind(this));
     window.addEventListener("mousemove", this._onMouseMove.bind(this));
     window.addEventListener("mouseup", this._onMouseUp.bind(this));
 
@@ -56,30 +94,60 @@ export class Editor2D {
         this.image = null;
       }
     }
+    if (this.selectedWallId && !model.walls.some((w) => w.id === this.selectedWallId)) {
+      this.selectedWallId = null;
+      this.callbacks.onSelectionChange(null);
+    }
+    this.render();
+  }
+
+  setTool(tool) {
+    this.tool = tool;
+    this.calibrationPoints = [];
+    this._wallChainLast = null;
+    this._wallHover = null;
+    this.canvas.classList.toggle("is-calibrating", tool === "calibrate");
+    this.canvas.classList.toggle("is-drawing", tool === "wall");
+    if (tool !== "select") {
+      this.selectedWallId = null;
+      this.callbacks.onSelectionChange(null);
+    }
     this.render();
   }
 
   startCalibration() {
-    this.mode = "calibrate";
-    this.calibrationPoints = [];
-    this.canvas.classList.add("is-calibrating");
-    this.render();
+    this.setTool("calibrate");
   }
 
   exitCalibration() {
-    this.mode = "select";
-    this.calibrationPoints = [];
-    this.canvas.classList.remove("is-calibrating");
+    this.setTool("select");
+  }
+
+  cancelActiveDraw() {
+    this._wallChainLast = null;
+    this._wallHover = null;
     this.render();
   }
 
-  resize() {
-    this._handleResize();
+  selectWall(wallId) {
+    this.selectedWallId = wallId;
+    this.render();
+  }
+
+  clearSelection() {
+    if (!this.selectedWallId) return;
+    this.selectedWallId = null;
+    this.callbacks.onSelectionChange(null);
+    this.render();
   }
 
   displayPixelsPerMeter() {
     const calibrated = this.model?.scale?.pixelsPerMeter;
     return calibrated && calibrated > 0 ? calibrated : ASSUMED_PIXELS_PER_METER;
+  }
+
+  resize() {
+    this._handleResize();
   }
 
   // --- coordinate transforms -----------------------------------------
@@ -103,6 +171,65 @@ export class Editor2D {
     return { x: wx * ppm, y: wy * ppm };
   }
 
+  worldDistancePerScreenPx() {
+    return 1 / this.camera.zoom;
+  }
+
+  // --- snapping ----------------------------------------------------------
+
+  // Finds the nearest existing wall endpoint (across all walls, or excluding
+  // one specific endpoint being dragged) within screen-pixel radius.
+  _findPointSnap(rawWorld, excludeKey) {
+    if (!this.model) return null;
+    let best = null;
+    let bestScreenDist = Infinity;
+    const rawScreen = this.worldToScreen(rawWorld.x, rawWorld.y);
+    for (const wall of this.model.walls) {
+      for (const which of ["start", "end"]) {
+        const key = `${wall.id}:${which}`;
+        if (key === excludeKey) continue;
+        const pt = { x: wall[which][0], y: wall[which][1] };
+        const screen = this.worldToScreen(pt.x, pt.y);
+        const d = dist(rawScreen, screen);
+        if (d < bestScreenDist) {
+          bestScreenDist = d;
+          best = pt;
+        }
+      }
+    }
+    return bestScreenDist <= POINT_SNAP_PX ? best : null;
+  }
+
+  // Combines point-snap, right-angle-snap (relative to a reference point,
+  // e.g. the previous chain point or a wall's other endpoint), and grid snap.
+  _snapPoint(rawWorld, { reference = null, excludeKey = null } = {}) {
+    const pointSnap = this._findPointSnap(rawWorld, excludeKey);
+    if (pointSnap) {
+      this._snapIndicator = pointSnap;
+      return pointSnap;
+    }
+    this._snapIndicator = null;
+
+    if (reference) {
+      const dx = rawWorld.x - reference.x;
+      const dy = rawWorld.y - reference.y;
+      const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const nearestAxis = Math.round(angleDeg / 90) * 90;
+      const angleDiff = Math.abs(((angleDeg - nearestAxis + 180) % 360) - 180);
+      if (angleDiff <= RIGHT_ANGLE_SNAP_DEG) {
+        const rad = (nearestAxis * Math.PI) / 180;
+        const length = Math.hypot(dx, dy);
+        const snappedLength = roundTo(length, GRID_STEP);
+        return {
+          x: reference.x + Math.cos(rad) * snappedLength,
+          y: reference.y + Math.sin(rad) * snappedLength,
+        };
+      }
+    }
+
+    return { x: roundTo(rawWorld.x, GRID_STEP), y: roundTo(rawWorld.y, GRID_STEP) };
+  }
+
   // --- rendering -------------------------------------------------------
 
   render() {
@@ -114,7 +241,10 @@ export class Editor2D {
 
     this._drawWorldGrid();
     if (this.image) this._drawUnderlay();
-    if (this.mode === "calibrate") this._drawCalibrationLine();
+    this._drawWalls();
+    if (this.tool === "wall") this._drawWallDraft();
+    if (this.tool === "calibrate") this._drawCalibrationLine();
+    if (this._snapIndicator && this.tool !== "select") this._drawSnapIndicator();
 
     ctx.restore();
   }
@@ -126,8 +256,8 @@ export class Editor2D {
     ctx.fillStyle = "#f2efe8";
     ctx.fillRect(0, 0, w, h);
 
-    if (this.camera.zoom < 20) return; // too zoomed out, skip grid to avoid moire
-    const step = 1; // 1 meter
+    if (this.camera.zoom < 20) return;
+    const step = 1;
     const topLeft = this.screenToWorld(0, 0);
     const bottomRight = this.screenToWorld(w, h);
 
@@ -146,7 +276,6 @@ export class Editor2D {
     }
     ctx.stroke();
 
-    // world origin marker
     const origin = this.worldToScreen(0, 0);
     ctx.strokeStyle = "#c7bfae";
     ctx.lineWidth = 1.5;
@@ -163,9 +292,131 @@ export class Editor2D {
     const ppm = this.displayPixelsPerMeter();
     const topLeft = this.worldToScreen(0, 0);
     const scale = this.camera.zoom / ppm;
-    ctx.globalAlpha = 0.65;
+    ctx.globalAlpha = 0.55;
     ctx.drawImage(image, topLeft.x, topLeft.y, image.width * scale, image.height * scale);
     ctx.globalAlpha = 1;
+  }
+
+  _effectiveWallGeometry(wall) {
+    if (this._dragEndpoint && this._dragEndpoint.wallId === wall.id) {
+      const p = this._dragEndpoint.current;
+      return {
+        start: this._dragEndpoint.which === "start" ? p : { x: wall.start[0], y: wall.start[1] },
+        end: this._dragEndpoint.which === "end" ? p : { x: wall.end[0], y: wall.end[1] },
+      };
+    }
+    if (this._dragWholeWall && this._dragWholeWall.wallId === wall.id) {
+      return this._dragWholeWall.current;
+    }
+    return { start: { x: wall.start[0], y: wall.start[1] }, end: { x: wall.end[0], y: wall.end[1] } };
+  }
+
+  _formatLength(meters) {
+    const units = this.model?.project?.units || "metric";
+    return units === "metric" ? `${meters.toFixed(2)} m` : `${(meters / METERS_PER_FOOT).toFixed(2)} ft`;
+  }
+
+  _drawWalls() {
+    if (!this.model) return;
+    const { ctx } = this;
+    for (const wall of this.model.walls) {
+      const { start, end } = this._effectiveWallGeometry(wall);
+      const isSelected = wall.id === this.selectedWallId;
+      this._drawWallSegment(start, end, wall.thickness, isSelected);
+      this._drawDimensionLabel(start, end);
+      if (isSelected) this._drawEndpointHandles(start, end);
+    }
+  }
+
+  _drawWallSegment(start, end, thickness, selected) {
+    const { ctx } = this;
+    const s = this.worldToScreen(start.x, start.y);
+    const e = this.worldToScreen(end.x, end.y);
+    const dx = e.x - s.x;
+    const dy = e.y - s.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / len) * (thickness * this.camera.zoom) / 2;
+    const ny = (dx / len) * (thickness * this.camera.zoom) / 2;
+
+    ctx.beginPath();
+    ctx.moveTo(s.x + nx, s.y + ny);
+    ctx.lineTo(e.x + nx, e.y + ny);
+    ctx.lineTo(e.x - nx, e.y - ny);
+    ctx.lineTo(s.x - nx, s.y - ny);
+    ctx.closePath();
+    ctx.fillStyle = selected ? "#3c6e5e" : "#46423c";
+    ctx.fill();
+    if (selected) {
+      ctx.strokeStyle = "#2c5346";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  _drawEndpointHandles(start, end) {
+    const { ctx } = this;
+    for (const p of [start, end]) {
+      const s = this.worldToScreen(p.x, p.y);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, ENDPOINT_HANDLE_PX, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.strokeStyle = "#2c5346";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  _drawDimensionLabel(start, end) {
+    const { ctx } = this;
+    const lengthMeters = dist(start, end);
+    if (lengthMeters < 0.01) return;
+    const s = this.worldToScreen(start.x, start.y);
+    const e = this.worldToScreen(end.x, end.y);
+    const mid = { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 };
+    const dx = e.x - s.x;
+    const dy = e.y - s.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const offset = 16;
+    const nx = (-dy / len) * offset;
+    const ny = (dx / len) * offset;
+    const labelPos = { x: mid.x + nx, y: mid.y + ny };
+
+    const text = this._formatLength(lengthMeters);
+    ctx.font = "600 11px -apple-system, sans-serif";
+    const textWidth = ctx.measureText(text).width;
+    const padX = 5;
+    const padY = 3;
+    ctx.fillStyle = "rgba(250, 248, 244, 0.92)";
+    ctx.fillRect(labelPos.x - textWidth / 2 - padX, labelPos.y - 7 - padY, textWidth + padX * 2, 14 + padY * 2 - 6);
+    ctx.fillStyle = "#1c1a17";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, labelPos.x, labelPos.y);
+  }
+
+  _drawWallDraft() {
+    const { ctx } = this;
+    if (this._wallChainLast && this._wallHover) {
+      const s = this.worldToScreen(this._wallChainLast.x, this._wallChainLast.y);
+      const h = this.worldToScreen(this._wallHover.x, this._wallHover.y);
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(h.x, h.y);
+      ctx.strokeStyle = "#3c6e5e";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      this._drawDimensionLabel(this._wallChainLast, this._wallHover);
+    }
+    if (this._wallChainLast) {
+      const s = this.worldToScreen(this._wallChainLast.x, this._wallChainLast.y);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = "#3c6e5e";
+      ctx.fill();
+    }
   }
 
   _drawCalibrationLine() {
@@ -192,6 +443,16 @@ export class Editor2D {
     }
   }
 
+  _drawSnapIndicator() {
+    const { ctx } = this;
+    const s = this.worldToScreen(this._snapIndicator.x, this._snapIndicator.y);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 9, 0, Math.PI * 2);
+    ctx.strokeStyle = "#c9622f";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
   // --- interaction -----------------------------------------------------
 
   _canvasPoint(evt) {
@@ -210,11 +471,40 @@ export class Editor2D {
     this.render();
   }
 
+  _wallAtPoint(world) {
+    if (!this.model) return null;
+    const thresholdWorld = WALL_HIT_PX / this.camera.zoom;
+    let best = null;
+    let bestDist = Infinity;
+    for (const wall of this.model.walls) {
+      const a = { x: wall.start[0], y: wall.start[1] };
+      const b = { x: wall.end[0], y: wall.end[1] };
+      const closest = closestPointOnSegment(world, a, b);
+      const d = dist(world, closest);
+      if (d < bestDist) {
+        bestDist = d;
+        best = wall;
+      }
+    }
+    return bestDist <= thresholdWorld ? best : null;
+  }
+
+  _endpointAtPoint(wall, world) {
+    const thresholdWorld = (ENDPOINT_HANDLE_PX + 4) / this.camera.zoom;
+    for (const which of ["start", "end"]) {
+      const p = { x: wall[which][0], y: wall[which][1] };
+      if (dist(world, p) <= thresholdWorld) return which;
+    }
+    return null;
+  }
+
   _onMouseDown(evt) {
+    if (evt.button !== 0) return;
     const p = this._canvasPoint(evt);
-    if (this.mode === "calibrate") {
-      if (this.calibrationPoints.length >= 2) return; // waiting on popover
-      const world = this.screenToWorld(p.x, p.y);
+    const world = this.screenToWorld(p.x, p.y);
+
+    if (this.tool === "calibrate") {
+      if (this.calibrationPoints.length >= 2) return;
       this.calibrationPoints.push(world);
       this.render();
       if (this.calibrationPoints.length === 2) {
@@ -223,10 +513,59 @@ export class Editor2D {
         const p2 = this.worldToImagePx(w2.x, w2.y);
         const pixelDistance = Math.hypot(p2.x - p1.x, p2.y - p1.y);
         const anchor = this.worldToScreen((w1.x + w2.x) / 2, (w1.y + w2.y) / 2);
-        this.onCalibrationPoints({ pixelDistance, anchor });
+        this.callbacks.onCalibrationPoints({ pixelDistance, anchor });
       }
       return;
     }
+
+    if (this.tool === "wall") {
+      const reference = this._wallChainLast;
+      const snapped = this._snapPoint(world, { reference });
+      if (this._wallChainLast) {
+        this.callbacks.onWallSegmentAdded({ start: this._wallChainLast, end: snapped });
+      }
+      this._wallChainLast = snapped;
+      this.render();
+      return;
+    }
+
+    // select tool
+    if (this.selectedWallId) {
+      const selectedWall = this.model.walls.find((w) => w.id === this.selectedWallId);
+      if (selectedWall) {
+        const which = this._endpointAtPoint(selectedWall, world);
+        if (which) {
+          this._dragEndpoint = {
+            wallId: selectedWall.id,
+            which,
+            current: { x: selectedWall[which][0], y: selectedWall[which][1] },
+          };
+          return;
+        }
+      }
+    }
+
+    const hitWall = this._wallAtPoint(world);
+    if (hitWall) {
+      this.selectedWallId = hitWall.id;
+      this.callbacks.onSelectionChange(hitWall.id);
+      this._dragWholeWall = {
+        wallId: hitWall.id,
+        startMouseWorld: world,
+        origStart: { x: hitWall.start[0], y: hitWall.start[1] },
+        origEnd: { x: hitWall.end[0], y: hitWall.end[1] },
+        current: { start: { x: hitWall.start[0], y: hitWall.start[1] }, end: { x: hitWall.end[0], y: hitWall.end[1] } },
+      };
+      this.render();
+      return;
+    }
+
+    if (this.selectedWallId) {
+      this.selectedWallId = null;
+      this.callbacks.onSelectionChange(null);
+      this.render();
+    }
+
     this._isPanning = true;
     this._panStart = { x: evt.clientX, y: evt.clientY, offsetX: this.camera.offsetX, offsetY: this.camera.offsetY };
     this.canvas.classList.add("is-panning");
@@ -238,17 +577,64 @@ export class Editor2D {
       this.camera.offsetY = this._panStart.offsetY + (evt.clientY - this._panStart.y);
       this.render();
     }
+
+    const p = this._canvasPoint(evt);
+    const world = this.screenToWorld(p.x, p.y);
+
+    if (this._dragEndpoint) {
+      const wall = this.model.walls.find((w) => w.id === this._dragEndpoint.wallId);
+      const otherWhich = this._dragEndpoint.which === "start" ? "end" : "start";
+      const reference = wall ? { x: wall[otherWhich][0], y: wall[otherWhich][1] } : null;
+      const snapped = this._snapPoint(world, {
+        reference,
+        excludeKey: `${this._dragEndpoint.wallId}:${this._dragEndpoint.which}`,
+      });
+      this._dragEndpoint.current = snapped;
+      this.render();
+    } else if (this._dragWholeWall) {
+      const dx = world.x - this._dragWholeWall.startMouseWorld.x;
+      const dy = world.y - this._dragWholeWall.startMouseWorld.y;
+      this._dragWholeWall.current = {
+        start: { x: this._dragWholeWall.origStart.x + dx, y: this._dragWholeWall.origStart.y + dy },
+        end: { x: this._dragWholeWall.origEnd.x + dx, y: this._dragWholeWall.origEnd.y + dy },
+      };
+      this.render();
+    } else if (this.tool === "wall" && this._wallChainLast) {
+      this._wallHover = this._snapPoint(world, { reference: this._wallChainLast });
+      this.render();
+    }
+
     if (evt.target === this.canvas || this._isPanning) {
-      const p = this._canvasPoint(evt);
-      const world = this.screenToWorld(p.x, p.y);
-      this.onPointerMove(world);
+      this.callbacks.onPointerMove(world);
     }
   }
 
   _onMouseUp() {
+    if (this._dragEndpoint) {
+      this.callbacks.onWallUpdate(this._dragEndpoint.wallId, { [this._dragEndpoint.which]: this._dragEndpoint.current });
+      this._dragEndpoint = null;
+      this._snapIndicator = null;
+      this.render();
+    }
+    if (this._dragWholeWall) {
+      this.callbacks.onWallUpdate(this._dragWholeWall.wallId, this._dragWholeWall.current);
+      this._dragWholeWall = null;
+      this.render();
+    }
     this._isPanning = false;
     this._panStart = null;
     this.canvas.classList.remove("is-panning");
+  }
+
+  _onDblClick() {
+    if (this.tool === "wall") this.cancelActiveDraw();
+  }
+
+  _onContextMenu(evt) {
+    if (this.tool === "wall" && this._wallChainLast) {
+      evt.preventDefault();
+      this.cancelActiveDraw();
+    }
   }
 
   _fitToView() {

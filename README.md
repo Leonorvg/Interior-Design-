@@ -29,6 +29,12 @@ and how to test each phase.
   underlay in the 2D editor (pan/zoom), draw a reference line and enter its
   real length to calibrate `scale.pixelsPerMeter`. Cursor coordinates and
   scale show in the status bar in the current unit system.
+- **Phase 3 (done):** Wall tool (`W`) draws a chained polyline of walls with
+  snap-to-grid (10cm), snap-to-existing-point (closes loops exactly), and
+  snap-to-right-angle. Every wall shows a live dimension label. Select tool
+  (`V`) picks a wall, drags its endpoints or its whole body, and the right
+  panel lets you edit start/end/thickness/height numerically or delete it
+  (Delete/Backspace). All of it is undoable.
 
 ## Project structure
 

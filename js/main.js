@@ -1,9 +1,13 @@
-import { createEmptyModel } from "./model.js";
+import { createEmptyModel, generateId } from "./model.js";
 import { Store } from "./store.js";
 import { Viewport3D } from "./viewport3d.js";
 import { Editor2D, METERS_PER_FOOT } from "./editor2d.js";
 
+const DEFAULT_WALL_THICKNESS = 0.1;
+const DEFAULT_WALL_HEIGHT = 2.6;
+
 const store = new Store(createEmptyModel());
+let selectedWallId = null;
 
 // --- 3D viewport -----------------------------------------------------
 const viewport3d = new Viewport3D(document.getElementById("viewport-3d"));
@@ -21,6 +25,29 @@ const editor2d = new Editor2D(editor2dCanvas, {
   },
   onCalibrationPoints: ({ pixelDistance, anchor }) => {
     openCalibrationPopover(pixelDistance, anchor);
+  },
+  onWallSegmentAdded: ({ start, end }) => {
+    store.update((draft) => {
+      draft.walls.push({
+        id: generateId("wall"),
+        start: [start.x, start.y],
+        end: [end.x, end.y],
+        thickness: DEFAULT_WALL_THICKNESS,
+        height: DEFAULT_WALL_HEIGHT,
+      });
+    }, { label: "draw wall" });
+  },
+  onWallUpdate: (wallId, patch) => {
+    store.update((draft) => {
+      const wall = draft.walls.find((w) => w.id === wallId);
+      if (!wall) return;
+      if (patch.start) wall.start = [patch.start.x, patch.start.y];
+      if (patch.end) wall.end = [patch.end.x, patch.end.y];
+    }, { label: "move wall" });
+  },
+  onSelectionChange: (wallId) => {
+    selectedWallId = wallId;
+    renderInspector(store.getModel());
   },
 });
 
@@ -47,8 +74,31 @@ fileInput.addEventListener("change", () => {
 
 calibrateBtn.addEventListener("click", () => {
   setActiveView("2d");
-  editor2d.startCalibration();
+  setTool("calibrate");
   statusTip.textContent = "Tip: click two points on the underlay along a wall you know the real length of.";
+});
+
+// --- Tools: select / wall -------------------------------------------------
+const toolSelectBtn = document.getElementById("tool-select-btn");
+const toolWallBtn = document.getElementById("tool-wall-btn");
+const toolButtons = { select: toolSelectBtn, wall: toolWallBtn, calibrate: null };
+
+function setTool(tool) {
+  editor2d.setTool(tool);
+  for (const [name, btn] of Object.entries(toolButtons)) {
+    if (btn) btn.classList.toggle("active", name === tool);
+  }
+  if (tool === "select") statusTip.textContent = "Tip: drag to pan, scroll to zoom. Click a wall to select it.";
+  else if (tool === "wall") statusTip.textContent = "Tip: click to place wall points. Double-click, Enter, or Esc to finish.";
+}
+
+toolSelectBtn.addEventListener("click", () => {
+  setActiveView("2d");
+  setTool("select");
+});
+toolWallBtn.addEventListener("click", () => {
+  setActiveView("2d");
+  setTool("wall");
 });
 
 // --- Calibration popover --------------------------------------------------
@@ -74,8 +124,7 @@ function openCalibrationPopover(pixelDistance, anchor) {
 function closeCalibrationPopover() {
   calibrationPopover.hidden = true;
   pendingPixelDistance = null;
-  editor2d.exitCalibration();
-  statusTip.textContent = "Tip: drag to pan, scroll to zoom the floor plan.";
+  setTool("select");
 }
 
 calibrationCancelBtn.addEventListener("click", closeCalibrationPopover);
@@ -124,15 +173,38 @@ const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 undoBtn.addEventListener("click", () => store.undo());
 redoBtn.addEventListener("click", () => store.redo());
+
+function isTypingTarget(e) {
+  const tag = e.target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
+}
+
 window.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
-  if (!mod) return;
-  if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+  if (mod) {
+    if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+      e.preventDefault();
+      store.undo();
+    } else if (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey)) {
+      e.preventDefault();
+      store.redo();
+    }
+    return;
+  }
+  if (isTypingTarget(e)) return;
+
+  if (e.key === "Escape") {
+    if (!calibrationPopover.hidden) closeCalibrationPopover();
+    else editor2d.cancelActiveDraw();
+  } else if (e.key.toLowerCase() === "v") {
+    setActiveView("2d");
+    setTool("select");
+  } else if (e.key.toLowerCase() === "w") {
+    setActiveView("2d");
+    setTool("wall");
+  } else if ((e.key === "Delete" || e.key === "Backspace") && selectedWallId) {
     e.preventDefault();
-    store.undo();
-  } else if (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey)) {
-    e.preventDefault();
-    store.redo();
+    deleteWall(selectedWallId);
   }
 });
 
@@ -153,6 +225,63 @@ view3dBtn.addEventListener("click", () => setActiveView("3d"));
 view2dBtn.addEventListener("click", () => setActiveView("2d"));
 setActiveView("3d");
 
+// --- Inspector: wall properties -------------------------------------------
+const inspectorEmpty = document.getElementById("inspector-empty");
+const inspectorWall = document.getElementById("inspector-wall");
+const wallStartX = document.getElementById("wall-start-x");
+const wallStartY = document.getElementById("wall-start-y");
+const wallEndX = document.getElementById("wall-end-x");
+const wallEndY = document.getElementById("wall-end-y");
+const wallThickness = document.getElementById("wall-thickness");
+const wallHeight = document.getElementById("wall-height");
+const wallLengthReadout = document.getElementById("wall-length-readout");
+const wallDeleteBtn = document.getElementById("wall-delete-btn");
+
+function deleteWall(wallId) {
+  store.update((draft) => {
+    draft.walls = draft.walls.filter((w) => w.id !== wallId);
+    draft.openings = draft.openings.filter((o) => o.wallId !== wallId);
+  }, { label: "delete wall" });
+  editor2d.clearSelection();
+  selectedWallId = null;
+}
+
+wallDeleteBtn.addEventListener("click", () => {
+  if (selectedWallId) deleteWall(selectedWallId);
+});
+
+function updateSelectedWall(patch) {
+  if (!selectedWallId) return;
+  store.update((draft) => {
+    const wall = draft.walls.find((w) => w.id === selectedWallId);
+    if (wall) Object.assign(wall, patch);
+  }, { label: "edit wall" });
+}
+
+wallStartX.addEventListener("change", () => updateSelectedWall({ start: [parseFloat(wallStartX.value) || 0, parseFloat(wallStartY.value) || 0] }));
+wallStartY.addEventListener("change", () => updateSelectedWall({ start: [parseFloat(wallStartX.value) || 0, parseFloat(wallStartY.value) || 0] }));
+wallEndX.addEventListener("change", () => updateSelectedWall({ end: [parseFloat(wallEndX.value) || 0, parseFloat(wallEndY.value) || 0] }));
+wallEndY.addEventListener("change", () => updateSelectedWall({ end: [parseFloat(wallEndX.value) || 0, parseFloat(wallEndY.value) || 0] }));
+wallThickness.addEventListener("change", () => updateSelectedWall({ thickness: Math.max(0.02, parseFloat(wallThickness.value) || DEFAULT_WALL_THICKNESS) }));
+wallHeight.addEventListener("change", () => updateSelectedWall({ height: Math.max(0.1, parseFloat(wallHeight.value) || DEFAULT_WALL_HEIGHT) }));
+
+function renderInspector(model) {
+  const wall = selectedWallId ? model.walls.find((w) => w.id === selectedWallId) : null;
+  inspectorEmpty.hidden = !!wall;
+  inspectorWall.hidden = !wall;
+  if (!wall) return;
+
+  const active = document.activeElement;
+  const fields = { "wall-start-x": wall.start[0], "wall-start-y": wall.start[1], "wall-end-x": wall.end[0], "wall-end-y": wall.end[1], "wall-thickness": wall.thickness, "wall-height": wall.height };
+  for (const [id, value] of Object.entries(fields)) {
+    const el = document.getElementById(id);
+    if (el !== active) el.value = value.toFixed(2);
+  }
+  const length = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+  const units = model.project.units;
+  wallLengthReadout.textContent = units === "metric" ? `${length.toFixed(2)} m` : `${(length / METERS_PER_FOOT).toFixed(2)} ft`;
+}
+
 // --- Status bar ----------------------------------------------------------
 const statusScale = document.getElementById("status-scale");
 const statusTip = document.getElementById("status-tip");
@@ -171,6 +300,7 @@ function render(model) {
   redoBtn.disabled = !store.canRedo();
 
   editor2d.setModel(model);
+  renderInspector(model);
   editor2dEmptyMsg.hidden = !!model.floorplanImage;
   calibrateBtn.disabled = !model.floorplanImage;
   floorplanStatus.textContent = model.floorplanImage
@@ -184,4 +314,4 @@ store.subscribe(render);
 render(store.getModel());
 
 // Expose for debugging / next phases.
-window.__app = { store, viewport3d };
+window.__app = { store, viewport3d, editor2d };
