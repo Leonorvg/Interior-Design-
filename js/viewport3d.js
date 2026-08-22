@@ -111,7 +111,7 @@ export class Viewport3D {
     const radius = Math.max(Math.hypot(maxX - minX, maxZ - minZ) / 2, 1.5);
     const halfFovRad = ((this.camera.fov / 2) * Math.PI) / 180;
     const distance = (radius / Math.sin(halfFovRad)) * 1.15;
-    const elevationRad = (38 * Math.PI) / 180;
+    const elevationRad = (52 * Math.PI) / 180;
     const horizontal = (distance * Math.cos(elevationRad)) / Math.SQRT2;
     const height = distance * Math.sin(elevationRad);
     this.controls.target.set(centerX, Math.min(maxHeight * 0.2, 0.6), centerZ);

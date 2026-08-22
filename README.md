@@ -47,6 +47,13 @@ Building in phases per the project spec.
   windows floating at their sill height), not just a solid box. Openings
   are selectable/draggable-along-the-wall/editable/deletable in 2D just
   like walls, with their own inspector panel.
+- **Phase 6 (done):** A categorized, searchable furniture catalog (Bedroom,
+  Living, Work, Decor - 11 items) in the left panel. Drag an item onto the
+  2D plan (or click it) to place it; each type renders as a parametric,
+  recognizable Three.js shape (not just a box) in 3D. Select an item to
+  move it (drag its body), rotate it (drag its handle, snaps near 15°
+  increments), or edit position/rotation/dimensions/color exactly in the
+  inspector - all reflected live in 3D, all undoable.
 
 ## Project structure
 
@@ -58,6 +65,8 @@ js/store.js          # Store: state + undo/redo history
 js/viewport3d.js      # Three.js scene, camera, lights, controls
 js/editor2d.js          # 2D canvas: underlay image, pan/zoom, walls, calibration
 js/roomBuilder.js         # extrudes walls/floor/ceiling into 3D from the model
-js/main.js                  # wires DOM <-> store <-> viewport/editor/roomBuilder
+js/furnitureCatalog.js      # catalog data + parametric 3D builders per item type
+js/furnitureManager.js        # builds/updates the 3D furniture group from the model
+js/main.js                       # wires DOM <-> store <-> viewport/editor/managers
 vendor/three/            # vendored Three.js r160 (module + OrbitControls)
 ```

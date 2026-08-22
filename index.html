@@ -86,7 +86,8 @@
 
         <section class="panel-section panel-section--grow">
           <h2 class="panel-section__title">Furniture</h2>
-          <p class="placeholder-text">Catalog arrives in Phase 6.</p>
+          <input id="furniture-search" class="search-input" type="text" placeholder="Search furniture…" autocomplete="off" />
+          <div id="furniture-catalog" class="catalog"></div>
         </section>
       </aside>
 
@@ -146,6 +147,22 @@
               <label id="opening-sill-field" class="field">Sill height (m)<input id="opening-sill" type="number" step="0.01" min="0" /></label>
             </div>
             <button id="opening-delete-btn" class="btn btn--block btn--danger" type="button">Delete</button>
+          </div>
+
+          <div id="inspector-furniture" class="inspector-form" hidden>
+            <p class="field-readout"><span id="furniture-type-label">Item</span></p>
+            <div class="field-row">
+              <label class="field">Position X (m)<input id="furniture-x" type="number" step="0.01" /></label>
+              <label class="field">Position Y (m)<input id="furniture-y" type="number" step="0.01" /></label>
+            </div>
+            <label class="field">Rotation (°)<input id="furniture-rotation" type="number" step="1" /></label>
+            <div class="field-row">
+              <label class="field">Width (m)<input id="furniture-width" type="number" step="0.01" min="0.05" /></label>
+              <label class="field">Depth (m)<input id="furniture-depth" type="number" step="0.01" min="0.05" /></label>
+            </div>
+            <label class="field">Height (m)<input id="furniture-height" type="number" step="0.01" min="0.02" /></label>
+            <label class="field">Color<input id="furniture-color" type="color" /></label>
+            <button id="furniture-delete-btn" class="btn btn--block btn--danger" type="button">Delete</button>
           </div>
         </section>
       </aside>

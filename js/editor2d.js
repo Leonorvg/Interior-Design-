@@ -19,6 +19,10 @@ const OPENING_DEFAULTS = {
   window: { width: 1.2, height: 1.2, sill: 0.9 },
 };
 
+const ROTATE_HANDLE_OFFSET = 0.3; // meters beyond the item's front edge
+const ROTATE_HANDLE_PX = 6;
+const ROTATE_SNAP_DEG = 3;
+
 function dist(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
@@ -51,6 +55,8 @@ export class Editor2D {
       onWallUpdate: () => {},
       onOpeningAdded: () => {},
       onOpeningUpdate: () => {},
+      onFurnitureDropped: () => {},
+      onFurnitureUpdate: () => {},
       onSelectionChange: () => {},
       ...callbacks,
     };
@@ -66,10 +72,11 @@ export class Editor2D {
     this._wallChainLast = null; // world point or null
     this._wallHover = null; // snapped preview point while drawing
 
-    this.selectedElement = null; // { kind: "wall" | "opening", id } | null
+    this.selectedElement = null; // { kind: "wall" | "opening" | "furniture", id } | null
     this._dragEndpoint = null; // { wallId, which, current: {x,y} }
     this._dragWholeWall = null; // { wallId, startMouseWorld, origStart, origEnd, current: {start,end} }
     this._dragOpening = null; // { openingId, wallId, current: position (0..1) }
+    this._dragFurniture = null; // { id, mode: "move" | "rotate", startMouseWorld, origPosition, origRotation, current: {position, rotation} }
     this._snapIndicator = null; // world point currently being point-snapped to, for visual feedback
 
     this._isPanning = false;
@@ -81,6 +88,8 @@ export class Editor2D {
     canvas.addEventListener("mousedown", this._onMouseDown.bind(this));
     canvas.addEventListener("dblclick", this._onDblClick.bind(this));
     canvas.addEventListener("contextmenu", this._onContextMenu.bind(this));
+    canvas.addEventListener("dragover", this._onDragOver.bind(this));
+    canvas.addEventListener("drop", this._onDrop.bind(this));
     window.addEventListener("mousemove", this._onMouseMove.bind(this));
     window.addEventListener("mouseup", this._onMouseUp.bind(this));
 
@@ -107,10 +116,8 @@ export class Editor2D {
       }
     }
     if (this.selectedElement) {
-      const stillExists =
-        this.selectedElement.kind === "wall"
-          ? model.walls.some((w) => w.id === this.selectedElement.id)
-          : model.openings.some((o) => o.id === this.selectedElement.id);
+      const lookup = { wall: model.walls, opening: model.openings, furniture: model.furniture };
+      const stillExists = lookup[this.selectedElement.kind]?.some((el) => el.id === this.selectedElement.id);
       if (!stillExists) {
         this.selectedElement = null;
         this.callbacks.onSelectionChange(null);
@@ -301,6 +308,57 @@ export class Editor2D {
     return best;
   }
 
+  // --- furniture: geometry helpers ----------------------------------------
+
+  _effectiveFurniture(item) {
+    if (this._dragFurniture && this._dragFurniture.id === item.id) return this._dragFurniture.current;
+    return { position: { x: item.position[0], y: item.position[1] }, rotation: item.rotation };
+  }
+
+  // Local-space rectangle corners (before rotation/translation): X = width,
+  // Y = depth, matching dimensions[0]/[1].
+  _furnitureCorners(item, position, rotation) {
+    const hw = item.dimensions[0] / 2;
+    const hd = item.dimensions[1] / 2;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const local = [
+      { x: -hw, y: -hd },
+      { x: hw, y: -hd },
+      { x: hw, y: hd },
+      { x: -hw, y: hd },
+    ];
+    return local.map((p) => ({
+      x: position.x + p.x * cos - p.y * sin,
+      y: position.y + p.x * sin + p.y * cos,
+    }));
+  }
+
+  _rotateHandleWorld(item, position, rotation) {
+    const hd = item.dimensions[1] / 2 + ROTATE_HANDLE_OFFSET;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    return { x: position.x - hd * sin, y: position.y + hd * cos };
+  }
+
+  _furnitureAtPoint(world) {
+    if (!this.model) return null;
+    for (let i = this.model.furniture.length - 1; i >= 0; i--) {
+      const item = this.model.furniture[i];
+      const { position, rotation } = this._effectiveFurniture(item);
+      const cos = Math.cos(-rotation);
+      const sin = Math.sin(-rotation);
+      const dx = world.x - position.x;
+      const dy = world.y - position.y;
+      const localX = dx * cos - dy * sin;
+      const localY = dx * sin + dy * cos;
+      if (Math.abs(localX) <= item.dimensions[0] / 2 && Math.abs(localY) <= item.dimensions[1] / 2) {
+        return item;
+      }
+    }
+    return null;
+  }
+
   // --- rendering -------------------------------------------------------
 
   render() {
@@ -314,6 +372,7 @@ export class Editor2D {
     if (this.image) this._drawUnderlay();
     this._drawWalls();
     this._drawOpenings();
+    this._drawFurnitureItems();
     if (this.tool === "wall") this._drawWallDraft();
     if (this.tool === "calibrate") this._drawCalibrationLine();
     if (this._snapIndicator && this.tool !== "select") this._drawSnapIndicator();
@@ -603,6 +662,65 @@ export class Editor2D {
     }
   }
 
+  _drawFurnitureItems() {
+    if (!this.model) return;
+    for (const item of this.model.furniture) {
+      const isSelected = sameElement(this.selectedElement, { kind: "furniture", id: item.id });
+      this._drawFurnitureItem(item, isSelected);
+    }
+  }
+
+  _drawFurnitureItem(item, selected) {
+    const { ctx } = this;
+    const { position, rotation } = this._effectiveFurniture(item);
+    const corners = this._furnitureCorners(item, position, rotation).map((p) => this.worldToScreen(p.x, p.y));
+
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x, corners[0].y);
+    for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].x, corners[i].y);
+    ctx.closePath();
+    ctx.fillStyle = item.color || "#a89c86";
+    ctx.globalAlpha = 0.85;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = selected ? "#3c6e5e" : "rgba(28,26,23,0.35)";
+    ctx.lineWidth = selected ? 2 : 1;
+    ctx.stroke();
+
+    // front-facing tick so orientation reads at a glance
+    const frontMid = { x: (corners[2].x + corners[3].x) / 2, y: (corners[2].y + corners[3].y) / 2 };
+    const center = { x: (corners[0].x + corners[2].x) / 2, y: (corners[0].y + corners[2].y) / 2 };
+    ctx.beginPath();
+    ctx.moveTo(center.x, center.y);
+    ctx.lineTo(frontMid.x, frontMid.y);
+    ctx.strokeStyle = "rgba(28,26,23,0.4)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (selected) {
+      const handle = this.worldToScreen(
+        this._rotateHandleWorld(item, position, rotation).x,
+        this._rotateHandleWorld(item, position, rotation).y
+      );
+      ctx.beginPath();
+      ctx.moveTo(center.x, center.y);
+      ctx.lineTo(handle.x, handle.y);
+      ctx.strokeStyle = "#3c6e5e";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(handle.x, handle.y, ROTATE_HANDLE_PX, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.strokeStyle = "#2c5346";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
   // --- interaction -----------------------------------------------------
 
   _canvasPoint(evt) {
@@ -696,6 +814,39 @@ export class Editor2D {
     }
 
     // select tool
+    if (this.selectedElement?.kind === "furniture") {
+      const item = this.model.furniture.find((f) => f.id === this.selectedElement.id);
+      if (item) {
+        const { position, rotation } = this._effectiveFurniture(item);
+        const handle = this._rotateHandleWorld(item, position, rotation);
+        const handleThreshold = (ROTATE_HANDLE_PX + 4) / this.camera.zoom;
+        if (dist(world, handle) <= handleThreshold) {
+          this._dragFurniture = {
+            id: item.id,
+            mode: "rotate",
+            origPosition: position,
+            current: { position, rotation },
+          };
+          return;
+        }
+      }
+    }
+
+    const hitFurniture = this._furnitureAtPoint(world);
+    if (hitFurniture) {
+      this.selectedElement = { kind: "furniture", id: hitFurniture.id };
+      this.callbacks.onSelectionChange(this.selectedElement);
+      this._dragFurniture = {
+        id: hitFurniture.id,
+        mode: "move",
+        startMouseWorld: world,
+        origPosition: { x: hitFurniture.position[0], y: hitFurniture.position[1] },
+        current: { position: { x: hitFurniture.position[0], y: hitFurniture.position[1] }, rotation: hitFurniture.rotation },
+      };
+      this.render();
+      return;
+    }
+
     const hitOpening = this._openingAtPoint(world);
     if (hitOpening) {
       this.selectedElement = { kind: "opening", id: hitOpening.id };
@@ -789,6 +940,27 @@ export class Editor2D {
         this._dragOpening.current = t;
         this.render();
       }
+    } else if (this._dragFurniture) {
+      const item = this.model.furniture.find((f) => f.id === this._dragFurniture.id);
+      if (item) {
+        if (this._dragFurniture.mode === "move") {
+          const dx = world.x - this._dragFurniture.startMouseWorld.x;
+          const dy = world.y - this._dragFurniture.startMouseWorld.y;
+          this._dragFurniture.current = {
+            position: { x: this._dragFurniture.origPosition.x + dx, y: this._dragFurniture.origPosition.y + dy },
+            rotation: item.rotation,
+          };
+        } else {
+          const dx = world.x - this._dragFurniture.origPosition.x;
+          const dy = world.y - this._dragFurniture.origPosition.y;
+          let rotation = Math.atan2(dy, dx) + Math.PI / 2;
+          const nearest15 = Math.round(rotation / (Math.PI / 12)) * (Math.PI / 12);
+          const diffDeg = Math.abs(((rotation - nearest15) * 180) / Math.PI);
+          if (diffDeg <= ROTATE_SNAP_DEG) rotation = nearest15;
+          this._dragFurniture.current = { position: this._dragFurniture.origPosition, rotation };
+        }
+        this.render();
+      }
     } else if (this.tool === "wall" && this._wallChainLast) {
       this._wallHover = this._snapPoint(world, { reference: this._wallChainLast });
       this.render();
@@ -816,6 +988,12 @@ export class Editor2D {
       this._dragOpening = null;
       this.render();
     }
+    if (this._dragFurniture) {
+      const { position, rotation } = this._dragFurniture.current;
+      this.callbacks.onFurnitureUpdate(this._dragFurniture.id, { position: [position.x, position.y], rotation });
+      this._dragFurniture = null;
+      this.render();
+    }
     this._isPanning = false;
     this._panStart = null;
     this.canvas.classList.remove("is-panning");
@@ -830,6 +1008,19 @@ export class Editor2D {
       evt.preventDefault();
       this.cancelActiveDraw();
     }
+  }
+
+  _onDragOver(evt) {
+    if (evt.dataTransfer?.types?.includes("application/x-furniture-type")) evt.preventDefault();
+  }
+
+  _onDrop(evt) {
+    const type = evt.dataTransfer?.getData("application/x-furniture-type");
+    if (!type) return;
+    evt.preventDefault();
+    const canvasPoint = this._canvasPoint(evt);
+    const world = this.screenToWorld(canvasPoint.x, canvasPoint.y);
+    this.callbacks.onFurnitureDropped({ type, position: { x: roundTo(world.x, GRID_STEP), y: roundTo(world.y, GRID_STEP) } });
   }
 
   _fitToView() {

@@ -3,16 +3,23 @@ import { Store } from "./store.js";
 import { Viewport3D } from "./viewport3d.js";
 import { Editor2D, METERS_PER_FOOT, OPENING_DEFAULTS } from "./editor2d.js";
 import { RoomBuilder } from "./roomBuilder.js";
+import { FurnitureManager } from "./furnitureManager.js";
+import { FURNITURE_CATALOG, getCatalogItem, defaultColorFor } from "./furnitureCatalog.js";
 
 const DEFAULT_WALL_THICKNESS = 0.1;
 const DEFAULT_WALL_HEIGHT = 2.6;
 
+function toHexColor(num) {
+  return `#${num.toString(16).padStart(6, "0")}`;
+}
+
 const store = new Store(createEmptyModel());
-let selectedElement = null; // { kind: "wall" | "opening", id } | null
+let selectedElement = null; // { kind: "wall" | "opening" | "furniture", id } | null
 
 // --- 3D viewport -----------------------------------------------------
 const viewport3d = new Viewport3D(document.getElementById("viewport-3d"));
 const roomBuilder = new RoomBuilder(viewport3d.scene);
+const furnitureManager = new FurnitureManager(viewport3d.scene);
 
 // --- 2D editor -----------------------------------------------------------
 const editor2dCanvas = document.getElementById("editor2d-canvas");
@@ -67,8 +74,16 @@ const editor2d = new Editor2D(editor2dCanvas, {
       if (opening) Object.assign(opening, patch);
     }, { label: "move opening" });
   },
+  onFurnitureDropped: (drop) => handleFurnitureDropped(drop),
+  onFurnitureUpdate: (furnitureId, patch) => {
+    store.update((draft) => {
+      const item = draft.furniture.find((f) => f.id === furnitureId);
+      if (item) Object.assign(item, patch);
+    }, { label: "move furniture" });
+  },
   onSelectionChange: (element) => {
     selectedElement = element;
+    furnitureManager.setSelected(element?.kind === "furniture" ? element.id : null);
     renderInspector(store.getModel());
   },
 });
@@ -137,6 +152,87 @@ toolDoorBtn.addEventListener("click", () => {
 toolWindowBtn.addEventListener("click", () => {
   setActiveView("2d");
   setTool("window");
+});
+
+// --- Furniture catalog: build the DOM, wire drag sources + search ---------
+const furnitureCatalogEl = document.getElementById("furniture-catalog");
+const furnitureSearchInput = document.getElementById("furniture-search");
+
+function handleFurnitureDropped({ type, position }) {
+  const item = getCatalogItem(type);
+  if (!item) return;
+  store.update((draft) => {
+    draft.furniture.push({
+      id: generateId(type),
+      type,
+      position: [position.x, position.y],
+      rotation: 0,
+      dimensions: [...item.dimensions],
+      color: toHexColor(defaultColorFor(type)),
+      material: "",
+    });
+  }, { label: `place ${item.label}` });
+}
+
+function buildFurnitureCatalogUI() {
+  for (const category of FURNITURE_CATALOG) {
+    const categoryEl = document.createElement("div");
+    categoryEl.className = "catalog-category";
+
+    const header = document.createElement("button");
+    header.type = "button";
+    header.className = "catalog-category__header";
+    header.innerHTML = `${category.category} <svg viewBox="0 0 24 24" width="12" height="12"><path fill="currentColor" d="M7 10l5 5 5-5z"/></svg>`;
+    header.addEventListener("click", () => categoryEl.classList.toggle("collapsed"));
+    categoryEl.appendChild(header);
+
+    const itemsEl = document.createElement("div");
+    itemsEl.className = "catalog-category__items";
+    for (const item of category.items) {
+      const itemEl = document.createElement("div");
+      itemEl.className = "catalog-item";
+      itemEl.draggable = true;
+      itemEl.dataset.type = item.type;
+      itemEl.dataset.label = item.label.toLowerCase();
+      itemEl.innerHTML = `
+        <span class="catalog-item__swatch" style="background:${toHexColor(defaultColorFor(item.type))}"></span>
+        <span class="catalog-item__label">${item.label}</span>
+        <span class="catalog-item__dims">${item.dimensions[0].toFixed(2)}×${item.dimensions[1].toFixed(2)}m</span>
+      `;
+      itemEl.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("application/x-furniture-type", item.type);
+        e.dataTransfer.effectAllowed = "copy";
+      });
+      itemEl.addEventListener("click", () => {
+        setActiveView("2d");
+        const model = store.getModel();
+        const xs = model.walls.flatMap((w) => [w.start[0], w.end[0]]);
+        const ys = model.walls.flatMap((w) => [w.start[1], w.end[1]]);
+        const position = xs.length
+          ? { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+          : { x: 0, y: 0 };
+        handleFurnitureDropped({ type: item.type, position });
+      });
+      itemsEl.appendChild(itemEl);
+    }
+    categoryEl.appendChild(itemsEl);
+    furnitureCatalogEl.appendChild(categoryEl);
+  }
+}
+buildFurnitureCatalogUI();
+
+furnitureSearchInput.addEventListener("input", () => {
+  const query = furnitureSearchInput.value.trim().toLowerCase();
+  for (const categoryEl of furnitureCatalogEl.querySelectorAll(".catalog-category")) {
+    let anyVisible = false;
+    for (const itemEl of categoryEl.querySelectorAll(".catalog-item")) {
+      const matches = !query || itemEl.dataset.label.includes(query);
+      itemEl.style.display = matches ? "" : "none";
+      if (matches) anyVisible = true;
+    }
+    categoryEl.style.display = anyVisible ? "" : "none";
+    categoryEl.classList.toggle("collapsed", !!query ? false : categoryEl.classList.contains("collapsed"));
+  }
 });
 
 // --- Calibration popover --------------------------------------------------
@@ -317,6 +413,7 @@ function deleteSelected() {
   if (!selectedElement) return;
   if (selectedElement.kind === "wall") deleteWall(selectedElement.id);
   else if (selectedElement.kind === "opening") deleteOpening(selectedElement.id);
+  else if (selectedElement.kind === "furniture") deleteFurniture(selectedElement.id);
 }
 
 wallDeleteBtn.addEventListener("click", () => {
@@ -384,13 +481,65 @@ openingWidth.addEventListener("change", () => updateSelectedOpening({ width: Mat
 openingHeight.addEventListener("change", () => updateSelectedOpening({ height: Math.max(0.1, parseFloat(openingHeight.value) || 1) }));
 openingSill.addEventListener("change", () => updateSelectedOpening({ sill: Math.max(0, parseFloat(openingSill.value) || 0) }));
 
+// --- Inspector: furniture properties ---------------------------------------
+const inspectorFurniture = document.getElementById("inspector-furniture");
+const furnitureTypeLabel = document.getElementById("furniture-type-label");
+const furnitureX = document.getElementById("furniture-x");
+const furnitureY = document.getElementById("furniture-y");
+const furnitureRotation = document.getElementById("furniture-rotation");
+const furnitureWidth = document.getElementById("furniture-width");
+const furnitureDepth = document.getElementById("furniture-depth");
+const furnitureHeight = document.getElementById("furniture-height");
+const furnitureColor = document.getElementById("furniture-color");
+const furnitureDeleteBtn = document.getElementById("furniture-delete-btn");
+
+function deleteFurniture(furnitureId) {
+  store.update((draft) => {
+    draft.furniture = draft.furniture.filter((f) => f.id !== furnitureId);
+  }, { label: "delete furniture" });
+  editor2d.clearSelection();
+  furnitureManager.setSelected(null);
+  selectedElement = null;
+}
+
+furnitureDeleteBtn.addEventListener("click", () => {
+  if (selectedElement?.kind === "furniture") deleteFurniture(selectedElement.id);
+});
+
+function updateSelectedFurniture(patch) {
+  if (selectedElement?.kind !== "furniture") return;
+  store.update((draft) => {
+    const item = draft.furniture.find((f) => f.id === selectedElement.id);
+    if (item) Object.assign(item, patch);
+  }, { label: "edit furniture" });
+}
+
+furnitureX.addEventListener("change", () => updateSelectedFurniture({ position: [parseFloat(furnitureX.value) || 0, parseFloat(furnitureY.value) || 0] }));
+furnitureY.addEventListener("change", () => updateSelectedFurniture({ position: [parseFloat(furnitureX.value) || 0, parseFloat(furnitureY.value) || 0] }));
+furnitureRotation.addEventListener("change", () => updateSelectedFurniture({ rotation: ((parseFloat(furnitureRotation.value) || 0) * Math.PI) / 180 }));
+furnitureWidth.addEventListener("change", () => {
+  const item = store.getModel().furniture.find((f) => f.id === selectedElement?.id);
+  if (item) updateSelectedFurniture({ dimensions: [Math.max(0.05, parseFloat(furnitureWidth.value) || item.dimensions[0]), item.dimensions[1], item.dimensions[2]] });
+});
+furnitureDepth.addEventListener("change", () => {
+  const item = store.getModel().furniture.find((f) => f.id === selectedElement?.id);
+  if (item) updateSelectedFurniture({ dimensions: [item.dimensions[0], Math.max(0.05, parseFloat(furnitureDepth.value) || item.dimensions[1]), item.dimensions[2]] });
+});
+furnitureHeight.addEventListener("change", () => {
+  const item = store.getModel().furniture.find((f) => f.id === selectedElement?.id);
+  if (item) updateSelectedFurniture({ dimensions: [item.dimensions[0], item.dimensions[1], Math.max(0.02, parseFloat(furnitureHeight.value) || item.dimensions[2])] });
+});
+furnitureColor.addEventListener("input", () => updateSelectedFurniture({ color: furnitureColor.value }));
+
 function renderInspector(model) {
   const wall = selectedElement?.kind === "wall" ? model.walls.find((w) => w.id === selectedElement.id) : null;
   const opening = selectedElement?.kind === "opening" ? model.openings.find((o) => o.id === selectedElement.id) : null;
+  const furniture = selectedElement?.kind === "furniture" ? model.furniture.find((f) => f.id === selectedElement.id) : null;
 
-  inspectorEmpty.hidden = !!wall || !!opening;
+  inspectorEmpty.hidden = !!wall || !!opening || !!furniture;
   inspectorWall.hidden = !wall;
   inspectorOpening.hidden = !opening;
+  inspectorFurniture.hidden = !furniture;
 
   if (wall) {
     const active = document.activeElement;
@@ -416,6 +565,19 @@ function renderInspector(model) {
       if (el !== active) el.value = value.toFixed(2);
     }
   }
+
+  if (furniture) {
+    const catalogItem = getCatalogItem(furniture.type);
+    furnitureTypeLabel.textContent = catalogItem?.label || furniture.type;
+    const active = document.activeElement;
+    if (furnitureX !== active) furnitureX.value = furniture.position[0].toFixed(2);
+    if (furnitureY !== active) furnitureY.value = furniture.position[1].toFixed(2);
+    if (furnitureRotation !== active) furnitureRotation.value = Math.round((furniture.rotation * 180) / Math.PI);
+    if (furnitureWidth !== active) furnitureWidth.value = furniture.dimensions[0].toFixed(2);
+    if (furnitureDepth !== active) furnitureDepth.value = furniture.dimensions[1].toFixed(2);
+    if (furnitureHeight !== active) furnitureHeight.value = furniture.dimensions[2].toFixed(2);
+    if (furnitureColor !== active) furnitureColor.value = furniture.color || "#a89c86";
+  }
 }
 
 // --- Status bar ----------------------------------------------------------
@@ -437,6 +599,7 @@ function render(model) {
 
   editor2d.setModel(model);
   roomBuilder.update(model);
+  furnitureManager.update(model);
   renderInspector(model);
   editor2dEmptyMsg.hidden = !!model.floorplanImage;
   calibrateBtn.disabled = !model.floorplanImage;
@@ -451,4 +614,4 @@ store.subscribe(render);
 render(store.getModel());
 
 // Expose for debugging / next phases.
-window.__app = { store, viewport3d, editor2d, roomBuilder };
+window.__app = { store, viewport3d, editor2d, roomBuilder, furnitureManager };
