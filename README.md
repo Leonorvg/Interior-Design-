@@ -4,6 +4,9 @@ Browser-based interior design tool: trace a floor plan, extrude it into a
 scaled 3D room, furnish and light it, then walk through and export a
 proposal.
 
+All 9 phases of the original build plan are complete - MVP done. See
+"Status" below for what each phase added, or just run it and try it.
+
 ## Running it
 
 No build step. Three.js is vendored locally under `vendor/three/` (no CDN
@@ -73,6 +76,15 @@ Building in phases per the project spec.
   where you're looking, so looking up/down never makes you fly. Entering
   auto-shows the ceiling (the orbit view hides it deliberately, but you're
   meant to see it from inside).
+- **Phase 9 (done):** Save writes the whole model to a `.json` file named
+  after the project; Load reads one back (merged onto a fresh empty model,
+  so an older/partial file still loads) and resets undo history, same as
+  starting a new session. Export renders the current 3D view to a `.png`.
+  A "List" button opens a furniture list for a proposal: grouped by
+  item/dimensions/price into name, dimensions, quantity, price, and
+  subtotal, with a running total and a "Export CSV" button (also added an
+  optional Price field to the furniture inspector, since the data model
+  didn't have one yet).
 
 ## Project structure
 
@@ -88,6 +100,20 @@ js/roomBuilder.js         # extrudes walls/floor/ceiling into 3D from the model
 js/materials.js            # curated wall/ceiling colors + procedural floor textures
 js/furnitureCatalog.js       # catalog data + parametric 3D builders per item type
 js/furnitureManager.js         # builds/updates the 3D furniture group from the model
-js/main.js                        # wires DOM <-> store <-> viewport/editor/managers
-vendor/three/            # vendored Three.js r160 (module + OrbitControls)
+js/main.js                        # wires DOM <-> store <-> viewport/editor/managers,
+                                   # save/load, PNG export, furniture list
+vendor/three/            # vendored Three.js r160 (module + OrbitControls + PointerLockControls)
 ```
+
+## Known limitations / good next steps
+
+- No CV-based extraction from the floor plan image (by design - see the
+  spec's Scope section); tracing is manual.
+- The wall graph only builds a floor/ceiling for simple closed loops
+  (every vertex degree 2). A T-junction interior partition wall won't get
+  a floor patch on its own; this covers the common single-room case well
+  but not multi-room floor plans with dividing walls.
+- No collision in walkthrough mode - you can walk through walls/furniture.
+- Style presets, cost estimates, multi-variant comparison, an in-3D tape
+  measure, and time-of-day sun animation are the spec's nice-to-haves and
+  aren't built.

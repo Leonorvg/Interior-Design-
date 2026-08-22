@@ -419,6 +419,143 @@ walkthroughBtn.addEventListener("click", () => {
   viewport3d.enterWalkthrough(start);
 });
 
+// --- Save / Load / Export -------------------------------------------------
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function safeFileBase(name) {
+  return (name || "design").trim().replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "design";
+}
+
+const saveBtn = document.getElementById("save-btn");
+const loadBtn = document.getElementById("load-btn");
+const loadFileInput = document.getElementById("load-file-input");
+const exportBtn = document.getElementById("export-btn");
+
+saveBtn.addEventListener("click", () => {
+  const model = store.getModel();
+  const json = JSON.stringify(model, null, 2);
+  downloadBlob(new Blob([json], { type: "application/json" }), `${safeFileBase(model.project.name)}.json`);
+});
+
+loadBtn.addEventListener("click", () => loadFileInput.click());
+loadFileInput.addEventListener("change", () => {
+  const file = loadFileInput.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.walls)) {
+        throw new Error("This file doesn't look like an Atelier design.");
+      }
+      const model = { ...createEmptyModel(), ...parsed };
+      store.load(model);
+      selectedElement = null;
+      editor2d.clearSelection();
+      furnitureManager.setSelected(null);
+      statusTip.textContent = `Loaded "${model.project.name}".`;
+    } catch (err) {
+      window.alert(`Couldn't load that file: ${err.message}`);
+    }
+  };
+  reader.readAsText(file);
+  loadFileInput.value = "";
+});
+
+exportBtn.addEventListener("click", () => {
+  setActiveView("3d");
+  requestAnimationFrame(() => {
+    const dataUrl = viewport3d.captureImage();
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = `${safeFileBase(store.getModel().project.name)}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+});
+
+// --- Furniture list (for a proposal) ---------------------------------------
+const furnitureListBtn = document.getElementById("furniture-list-btn");
+const furnitureListModal = document.getElementById("furniture-list-modal");
+const furnitureListCloseBtn = document.getElementById("furniture-list-close-btn");
+const furnitureListTbody = document.getElementById("furniture-list-tbody");
+const furnitureListTotal = document.getElementById("furniture-list-total");
+const furnitureListEmpty = document.getElementById("furniture-list-empty");
+const furnitureListTable = document.getElementById("furniture-list-table");
+const furnitureListCsvBtn = document.getElementById("furniture-list-csv-btn");
+const furnitureListTitle = document.getElementById("furniture-list-title");
+
+function groupFurnitureForList(furniture) {
+  const groups = new Map();
+  for (const item of furniture) {
+    const catalogItem = getCatalogItem(item.type);
+    const name = catalogItem?.label || item.type;
+    const dims = item.dimensions.map((d) => d.toFixed(2)).join(" × ");
+    const key = `${name}|${dims}|${item.price || 0}`;
+    if (!groups.has(key)) groups.set(key, { name, dims, price: item.price || 0, qty: 0 });
+    groups.get(key).qty += 1;
+  }
+  return [...groups.values()];
+}
+
+function currentFurnitureList() {
+  return groupFurnitureForList(store.getModel().furniture);
+}
+
+function renderFurnitureList() {
+  const rows = currentFurnitureList();
+  furnitureListTitle.textContent = `Furniture List — ${store.getModel().project.name}`;
+  furnitureListTable.hidden = rows.length === 0;
+  furnitureListEmpty.hidden = rows.length > 0;
+  furnitureListTbody.innerHTML = "";
+  let total = 0;
+  let anyPriced = false;
+  for (const row of rows) {
+    const subtotal = row.price * row.qty;
+    if (row.price > 0) anyPriced = true;
+    total += subtotal;
+    const tr = document.createElement("tr");
+    const cells = [row.name, row.dims, String(row.qty), row.price > 0 ? `$${row.price.toFixed(2)}` : "—", subtotal > 0 ? `$${subtotal.toFixed(2)}` : "—"];
+    for (const text of cells) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    }
+    furnitureListTbody.appendChild(tr);
+  }
+  furnitureListTotal.textContent = anyPriced ? `$${total.toFixed(2)}` : "—";
+}
+
+furnitureListBtn.addEventListener("click", () => {
+  renderFurnitureList();
+  furnitureListModal.hidden = false;
+});
+furnitureListCloseBtn.addEventListener("click", () => { furnitureListModal.hidden = true; });
+furnitureListModal.addEventListener("click", (e) => {
+  if (e.target === furnitureListModal) furnitureListModal.hidden = true;
+});
+
+furnitureListCsvBtn.addEventListener("click", () => {
+  const rows = currentFurnitureList();
+  const csvEscape = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [["Item", "Dimensions (m)", "Qty", "Price", "Subtotal"].map(csvEscape).join(",")];
+  for (const row of rows) {
+    const subtotal = row.price * row.qty;
+    lines.push([row.name, row.dims, row.qty, row.price.toFixed(2), subtotal.toFixed(2)].map(csvEscape).join(","));
+  }
+  downloadBlob(new Blob([lines.join("\n")], { type: "text/csv" }), `${safeFileBase(store.getModel().project.name)}-furniture-list.csv`);
+});
+
 // --- Inspector: wall properties -------------------------------------------
 const inspectorEmpty = document.getElementById("inspector-empty");
 const inspectorWall = document.getElementById("inspector-wall");
@@ -522,6 +659,7 @@ const furnitureWidth = document.getElementById("furniture-width");
 const furnitureDepth = document.getElementById("furniture-depth");
 const furnitureHeight = document.getElementById("furniture-height");
 const furnitureColor = document.getElementById("furniture-color");
+const furniturePrice = document.getElementById("furniture-price");
 const furnitureDeleteBtn = document.getElementById("furniture-delete-btn");
 
 function deleteFurniture(furnitureId) {
@@ -561,6 +699,7 @@ furnitureHeight.addEventListener("change", () => {
   if (item) updateSelectedFurniture({ dimensions: [item.dimensions[0], item.dimensions[1], Math.max(0.02, parseFloat(furnitureHeight.value) || item.dimensions[2])] });
 });
 furnitureColor.addEventListener("input", () => updateSelectedFurniture({ color: furnitureColor.value }));
+furniturePrice.addEventListener("change", () => updateSelectedFurniture({ price: Math.max(0, parseFloat(furniturePrice.value) || 0) }));
 
 function renderInspector(model) {
   const wall = selectedElement?.kind === "wall" ? model.walls.find((w) => w.id === selectedElement.id) : null;
@@ -608,6 +747,7 @@ function renderInspector(model) {
     if (furnitureDepth !== active) furnitureDepth.value = furniture.dimensions[1].toFixed(2);
     if (furnitureHeight !== active) furnitureHeight.value = furniture.dimensions[2].toFixed(2);
     if (furnitureColor !== active) furnitureColor.value = furniture.color || "#a89c86";
+    if (furniturePrice !== active) furniturePrice.value = furniture.price || "";
   }
 }
 

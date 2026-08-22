@@ -42,9 +42,11 @@
             <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M11.5 8C8.85 8 6.45 8.99 4.6 10.6L2.23 8.22C1.18 12.03 4.19 8 12 8s7.6 3.03 8.6 6.72l-2.37-.78C17.18 10.31 14.16 8 11.5 8z"/></svg>
           </button>
         </div>
-        <button class="btn" type="button" disabled title="Coming in Phase 9">Save</button>
-        <button class="btn" type="button" disabled title="Coming in Phase 9">Load</button>
-        <button class="btn btn--accent" type="button" disabled title="Coming in Phase 9">Export</button>
+        <button id="furniture-list-btn" class="btn" type="button" title="Furniture list for a proposal">List</button>
+        <input id="load-file-input" type="file" accept="application/json" hidden />
+        <button id="save-btn" class="btn" type="button" title="Save design as .json">Save</button>
+        <button id="load-btn" class="btn" type="button" title="Load design from .json">Load</button>
+        <button id="export-btn" class="btn btn--accent" type="button" title="Export PNG of the 3D view">Export</button>
       </div>
     </header>
 
@@ -167,7 +169,10 @@
               <label class="field">Depth (m)<input id="furniture-depth" type="number" step="0.01" min="0.05" /></label>
             </div>
             <label class="field">Height (m)<input id="furniture-height" type="number" step="0.01" min="0.02" /></label>
-            <label class="field">Color<input id="furniture-color" type="color" /></label>
+            <div class="field-row">
+              <label class="field">Color<input id="furniture-color" type="color" /></label>
+              <label class="field">Price<input id="furniture-price" type="number" step="0.01" min="0" placeholder="0.00" /></label>
+            </div>
             <button id="furniture-delete-btn" class="btn btn--block btn--danger" type="button">Delete</button>
           </div>
         </section>
@@ -201,6 +206,33 @@
       <span class="statusbar__sep">·</span>
       <span id="status-tip">Tip: upload a floor plan, then calibrate its scale.</span>
     </footer>
+  </div>
+
+  <!-- Furniture list modal (for a client proposal) -->
+  <div id="furniture-list-modal" class="modal-backdrop" hidden>
+    <div class="modal">
+      <header class="modal__header">
+        <h2 id="furniture-list-title">Furniture List</h2>
+        <button id="furniture-list-close-btn" class="icon-btn" type="button" title="Close">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6.4 4.98L4.98 6.4 10.59 12l-5.61 5.6 1.41 1.42L12 13.4l5.6 5.61 1.42-1.41L13.4 12l5.61-5.6-1.41-1.42L12 10.59z"/></svg>
+        </button>
+      </header>
+      <div class="modal__body">
+        <table id="furniture-list-table" class="furniture-table">
+          <thead>
+            <tr><th>Item</th><th>Dimensions (m)</th><th>Qty</th><th>Price</th><th>Subtotal</th></tr>
+          </thead>
+          <tbody id="furniture-list-tbody"></tbody>
+          <tfoot>
+            <tr><td colspan="4">Total</td><td id="furniture-list-total">—</td></tr>
+          </tfoot>
+        </table>
+        <p id="furniture-list-empty" class="placeholder-text" hidden>No furniture placed yet.</p>
+      </div>
+      <footer class="modal__footer">
+        <button id="furniture-list-csv-btn" class="btn btn--accent" type="button">Export CSV</button>
+      </footer>
+    </div>
   </div>
 
   <script type="module" src="js/main.js"></script>

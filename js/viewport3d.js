@@ -190,6 +190,14 @@ export class Viewport3D {
     }
   }
 
+  // Forces a fresh render then reads the canvas immediately, so the PNG
+  // always reflects the current frame regardless of preserveDrawingBuffer
+  // (which we don't otherwise want on, for performance).
+  captureImage() {
+    this.renderer.render(this.scene, this.camera);
+    return this.renderer.domElement.toDataURL("image/png");
+  }
+
   _tick() {
     this._raf = requestAnimationFrame(this._tick);
     const delta = this._clock.getDelta();
