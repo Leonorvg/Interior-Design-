@@ -1,0 +1,39 @@
+# Atelier — 3D Room Designer
+
+Browser-based interior design tool: trace a floor plan, extrude it into a
+scaled 3D room, furnish and light it, then walk through and export a
+proposal.
+
+## Running it
+
+No build step. Three.js is vendored locally under `vendor/three/` (no CDN
+dependency, works offline). Because the app uses ES modules (`import`), it
+must be served over `http://`, not opened as a `file://` URL.
+
+```bash
+cd Interior-Design-
+python3 -m http.server 8000
+# then open http://localhost:8000
+```
+
+Any static file server works (`npx serve`, VS Code "Live Server", etc.).
+
+## Status
+
+Building in phases per the project spec. See `PROGRESS.md` for what's done
+and how to test each phase.
+
+- **Phase 1 (done):** App shell (top bar, left/right panels, canvas, status
+  bar), empty orbitable 3D viewport, JSON data model, undo/redo history.
+
+## Project structure
+
+```
+index.html        # app shell / layout
+css/style.css      # design system
+js/model.js         # data model (createEmptyModel)
+js/store.js          # Store: state + undo/redo history
+js/viewport3d.js      # Three.js scene, camera, lights, controls
+js/main.js             # wires DOM <-> store <-> viewport
+vendor/three/            # vendored Three.js r160 (module + OrbitControls)
+```
