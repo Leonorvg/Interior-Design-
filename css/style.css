@@ -412,6 +412,7 @@ input[type="range"] {
 #editor2d-canvas {
   position: absolute;
   inset: 0;
+  touch-action: none;
   width: 100%;
   height: 100%;
   cursor: grab;

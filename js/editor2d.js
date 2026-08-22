@@ -81,17 +81,20 @@ export class Editor2D {
 
     this._isPanning = false;
     this._panStart = null;
+    this._activePointers = new Map(); // touch pointerId -> {x, y} (client coords), for pinch-zoom
+    this._pinch = null; // { lastDist, lastMid: canvas point } while two touch pointers are down
     this._resizeObserver = new ResizeObserver(() => this._handleResize());
     this._resizeObserver.observe(canvas.parentElement);
 
     canvas.addEventListener("wheel", this._onWheel.bind(this), { passive: false });
-    canvas.addEventListener("mousedown", this._onMouseDown.bind(this));
+    canvas.addEventListener("pointerdown", this._onPointerDown.bind(this));
     canvas.addEventListener("dblclick", this._onDblClick.bind(this));
     canvas.addEventListener("contextmenu", this._onContextMenu.bind(this));
     canvas.addEventListener("dragover", this._onDragOver.bind(this));
     canvas.addEventListener("drop", this._onDrop.bind(this));
-    window.addEventListener("mousemove", this._onMouseMove.bind(this));
-    window.addEventListener("mouseup", this._onMouseUp.bind(this));
+    window.addEventListener("pointermove", this._onPointerMove.bind(this));
+    window.addEventListener("pointerup", this._onPointerUp.bind(this));
+    window.addEventListener("pointercancel", this._onPointerUp.bind(this));
 
     this._handleResize();
   }
@@ -766,7 +769,38 @@ export class Editor2D {
     return null;
   }
 
-  _onMouseDown(evt) {
+  _cancelActiveDrags() {
+    this._dragEndpoint = null;
+    this._dragWholeWall = null;
+    this._dragOpening = null;
+    this._dragFurniture = null;
+    this._isPanning = false;
+    this._panStart = null;
+    this._snapIndicator = null;
+    this.canvas.classList.remove("is-panning");
+    this.render();
+  }
+
+  _onPointerDown(evt) {
+    if (evt.pointerType === "touch") {
+      try {
+        this.canvas.setPointerCapture(evt.pointerId);
+      } catch {
+        // ignore - not critical, window listeners still cover movement
+      }
+      this._activePointers.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+      if (this._activePointers.size === 2) {
+        this._cancelActiveDrags();
+        const pts = [...this._activePointers.values()];
+        const midClient = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        this._pinch = {
+          lastDist: dist(pts[0], pts[1]) || 1,
+          lastMid: this._canvasPoint({ clientX: midClient.x, clientY: midClient.y }),
+        };
+        return;
+      }
+      if (this._activePointers.size > 2) return;
+    }
     if (evt.button !== 0) return;
     const p = this._canvasPoint(evt);
     const world = this.screenToWorld(p.x, p.y);
@@ -897,7 +931,27 @@ export class Editor2D {
     this.canvas.classList.add("is-panning");
   }
 
-  _onMouseMove(evt) {
+  _onPointerMove(evt) {
+    if (evt.pointerType === "touch" && this._activePointers.has(evt.pointerId)) {
+      this._activePointers.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+    }
+    if (this._pinch && this._activePointers.size === 2) {
+      const pts = [...this._activePointers.values()];
+      const d = dist(pts[0], pts[1]) || 1;
+      const midClient = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      const mid = this._canvasPoint({ clientX: midClient.x, clientY: midClient.y });
+      const factor = d / this._pinch.lastDist;
+      const newZoom = Math.min(2000, Math.max(10, this.camera.zoom * factor));
+      const worldAtOldMid = this.screenToWorld(this._pinch.lastMid.x, this._pinch.lastMid.y);
+      this.camera.zoom = newZoom;
+      this.camera.offsetX = mid.x - worldAtOldMid.x * newZoom;
+      this.camera.offsetY = mid.y - worldAtOldMid.y * newZoom;
+      this._pinch.lastDist = d;
+      this._pinch.lastMid = mid;
+      this.render();
+      return;
+    }
+
     if (this._isPanning && this._panStart) {
       this.camera.offsetX = this._panStart.offsetX + (evt.clientX - this._panStart.x);
       this.camera.offsetY = this._panStart.offsetY + (evt.clientY - this._panStart.y);
@@ -971,7 +1025,14 @@ export class Editor2D {
     }
   }
 
-  _onMouseUp() {
+  _onPointerUp(evt) {
+    if (evt.pointerType === "touch") {
+      this._activePointers.delete(evt.pointerId);
+      if (this._pinch) {
+        if (this._activePointers.size < 2) this._pinch = null;
+        return;
+      }
+    }
     if (this._dragEndpoint) {
       this.callbacks.onWallUpdate(this._dragEndpoint.wallId, { [this._dragEndpoint.which]: this._dragEndpoint.current });
       this._dragEndpoint = null;
