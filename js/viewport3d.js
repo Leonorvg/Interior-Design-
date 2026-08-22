@@ -100,6 +100,25 @@ export class Viewport3D {
     this.scene.add(ground);
   }
 
+  // Points the orbit camera at a room's bounding box (world meters, XZ
+  // plane) so newly-traced rooms aren't left off in a corner of the view.
+  // This is a bird's-eye "dollhouse" angle looking down into the open
+  // top of the room - the ceiling is hidden in orbit mode for exactly
+  // this reason (see RoomBuilder.setCeilingVisible).
+  frameRoom({ minX, maxX, minZ, maxZ, maxHeight = 2.6 }) {
+    const centerX = (minX + maxX) / 2;
+    const centerZ = (minZ + maxZ) / 2;
+    const radius = Math.max(Math.hypot(maxX - minX, maxZ - minZ) / 2, 1.5);
+    const halfFovRad = ((this.camera.fov / 2) * Math.PI) / 180;
+    const distance = (radius / Math.sin(halfFovRad)) * 1.15;
+    const elevationRad = (38 * Math.PI) / 180;
+    const horizontal = (distance * Math.cos(elevationRad)) / Math.SQRT2;
+    const height = distance * Math.sin(elevationRad);
+    this.controls.target.set(centerX, Math.min(maxHeight * 0.2, 0.6), centerZ);
+    this.camera.position.set(centerX + horizontal, height, centerZ + horizontal);
+    this.controls.update();
+  }
+
   _tick() {
     this._raf = requestAnimationFrame(this._tick);
     this.controls.update();

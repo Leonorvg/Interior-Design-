@@ -2,6 +2,7 @@ import { createEmptyModel, generateId } from "./model.js";
 import { Store } from "./store.js";
 import { Viewport3D } from "./viewport3d.js";
 import { Editor2D, METERS_PER_FOOT } from "./editor2d.js";
+import { RoomBuilder } from "./roomBuilder.js";
 
 const DEFAULT_WALL_THICKNESS = 0.1;
 const DEFAULT_WALL_HEIGHT = 2.6;
@@ -11,6 +12,7 @@ let selectedWallId = null;
 
 // --- 3D viewport -----------------------------------------------------
 const viewport3d = new Viewport3D(document.getElementById("viewport-3d"));
+const roomBuilder = new RoomBuilder(viewport3d.scene);
 
 // --- 2D editor -----------------------------------------------------------
 const editor2dCanvas = document.getElementById("editor2d-canvas");
@@ -219,11 +221,34 @@ function setActiveView(view) {
   view2dBtn.classList.toggle("active", !is3d);
   viewport3dEl.hidden = !is3d;
   editor2dContainer.hidden = is3d;
-  if (!is3d) editor2d.resize();
+  if (!is3d) {
+    editor2d.resize();
+    return;
+  }
+  const model = store.getModel();
+  if (model.walls.length === 0) return;
+  const xs = model.walls.flatMap((w) => [w.start[0], w.end[0]]);
+  const ys = model.walls.flatMap((w) => [w.start[1], w.end[1]]);
+  const heights = model.walls.map((w) => w.height);
+  viewport3d.frameRoom({
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minZ: Math.min(...ys),
+    maxZ: Math.max(...ys),
+    maxHeight: Math.max(...heights),
+  });
 }
 view3dBtn.addEventListener("click", () => setActiveView("3d"));
 view2dBtn.addEventListener("click", () => setActiveView("2d"));
 setActiveView("3d");
+
+// --- Ceiling visibility toggle (orbit view hides it so you can see in) --
+const ceilingToggle = document.getElementById("ceiling-toggle");
+ceilingToggle.addEventListener("click", () => {
+  const visible = !roomBuilder.ceilingVisible;
+  roomBuilder.setCeilingVisible(visible);
+  ceilingToggle.textContent = visible ? "Ceiling: on" : "Ceiling: off";
+});
 
 // --- Inspector: wall properties -------------------------------------------
 const inspectorEmpty = document.getElementById("inspector-empty");
@@ -300,6 +325,7 @@ function render(model) {
   redoBtn.disabled = !store.canRedo();
 
   editor2d.setModel(model);
+  roomBuilder.update(model);
   renderInspector(model);
   editor2dEmptyMsg.hidden = !!model.floorplanImage;
   calibrateBtn.disabled = !model.floorplanImage;
@@ -314,4 +340,4 @@ store.subscribe(render);
 render(store.getModel());
 
 // Expose for debugging / next phases.
-window.__app = { store, viewport3d, editor2d };
+window.__app = { store, viewport3d, editor2d, roomBuilder };

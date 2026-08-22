@@ -35,6 +35,12 @@ and how to test each phase.
   (`V`) picks a wall, drags its endpoints or its whole body, and the right
   panel lets you edit start/end/thickness/height numerically or delete it
   (Delete/Backspace). All of it is undoable.
+- **Phase 4 (done):** The 3D view extrudes every wall into a real box (its
+  own thickness/height) and finds closed loops in the wall graph to build a
+  floor + ceiling for each enclosed room. Switching to 3D auto-frames the
+  room. The ceiling is hidden by default in orbit view (so you can see
+  inside an enclosed room from above) - toggle it with the "Ceiling"
+  button in the top bar.
 
 ## Project structure
 
@@ -44,7 +50,8 @@ css/style.css      # design system
 js/model.js         # data model (createEmptyModel)
 js/store.js          # Store: state + undo/redo history
 js/viewport3d.js      # Three.js scene, camera, lights, controls
-js/editor2d.js          # 2D canvas: underlay image, pan/zoom, scale calibration
-js/main.js                # wires DOM <-> store <-> viewport/editor
+js/editor2d.js          # 2D canvas: underlay image, pan/zoom, walls, calibration
+js/roomBuilder.js         # extrudes walls/floor/ceiling into 3D from the model
+js/main.js                  # wires DOM <-> store <-> viewport/editor/roomBuilder
 vendor/three/            # vendored Three.js r160 (module + OrbitControls)
 ```
