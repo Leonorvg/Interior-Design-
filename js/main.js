@@ -5,7 +5,7 @@ import { Editor2D, METERS_PER_FOOT, OPENING_DEFAULTS } from "./editor2d.js";
 import { RoomBuilder } from "./roomBuilder.js";
 import { FurnitureManager } from "./furnitureManager.js";
 import { FURNITURE_CATALOG, getCatalogItem, defaultColorFor } from "./furnitureCatalog.js";
-import { WALL_PAINT_PRESETS, CEILING_PAINT_PRESETS, FLOOR_PRESETS } from "./materials.js";
+import { WALL_PAINT_PRESETS, WALL_PATTERN_PRESETS, CEILING_PAINT_PRESETS, FLOOR_PRESETS } from "./materials.js";
 
 const DEFAULT_WALL_THICKNESS = 0.1;
 const DEFAULT_WALL_HEIGHT = 2.6;
@@ -752,7 +752,7 @@ function renderInspector(model) {
 }
 
 // --- Materials: wall paint / floor / ceiling swatches ----------------------
-function buildSwatchRow(container, presets, currentKeyGetter, onPick) {
+function buildSwatchRow(container, presets, currentKeyGetter, onPick, { allowCustomColor = true } = {}) {
   container.innerHTML = "";
   for (const preset of presets) {
     const btn = document.createElement("button");
@@ -764,12 +764,14 @@ function buildSwatchRow(container, presets, currentKeyGetter, onPick) {
     btn.addEventListener("click", () => onPick(preset.key));
     container.appendChild(btn);
   }
-  const custom = document.createElement("input");
-  custom.type = "color";
-  custom.className = "swatch";
-  custom.title = "Custom color";
-  custom.addEventListener("input", () => onPick(custom.value));
-  container.appendChild(custom);
+  if (allowCustomColor) {
+    const custom = document.createElement("input");
+    custom.type = "color";
+    custom.className = "swatch";
+    custom.title = "Custom color";
+    custom.addEventListener("input", () => onPick(custom.value));
+    container.appendChild(custom);
+  }
 
   return () => {
     const currentKey = currentKeyGetter();
@@ -780,11 +782,15 @@ function buildSwatchRow(container, presets, currentKeyGetter, onPick) {
 }
 
 const wallPaintSwatches = document.getElementById("wall-paint-swatches");
+const wallPatternSwatches = document.getElementById("wall-pattern-swatches");
 const floorSwatches = document.getElementById("floor-swatches");
 const ceilingPaintSwatches = document.getElementById("ceiling-paint-swatches");
 
 function setWallPaint(key) {
   store.update((draft) => { draft.materials.walls = key; }, { label: "set wall color" });
+}
+function setWallPattern(key) {
+  store.update((draft) => { draft.materials.wallPattern = key; }, { label: "set wall pattern" });
 }
 function setFloorMaterial(key) {
   store.update((draft) => { draft.materials.floor = key; }, { label: "set floor material" });
@@ -794,6 +800,13 @@ function setCeilingPaint(key) {
 }
 
 const refreshWallSwatches = buildSwatchRow(wallPaintSwatches, WALL_PAINT_PRESETS, () => store.getModel().materials.walls, setWallPaint);
+const refreshWallPatternSwatches = buildSwatchRow(
+  wallPatternSwatches,
+  WALL_PATTERN_PRESETS,
+  () => store.getModel().materials.wallPattern,
+  setWallPattern,
+  { allowCustomColor: false }
+);
 const refreshFloorSwatches = buildSwatchRow(floorSwatches, FLOOR_PRESETS, () => store.getModel().materials.floor, setFloorMaterial);
 const refreshCeilingSwatches = buildSwatchRow(ceilingPaintSwatches, CEILING_PAINT_PRESETS, () => store.getModel().materials.ceiling, setCeilingPaint);
 
@@ -924,6 +937,7 @@ function render(model) {
     : "No floor plan uploaded yet.";
 
   refreshWallSwatches();
+  refreshWallPatternSwatches();
   refreshFloorSwatches();
   refreshCeilingSwatches();
 

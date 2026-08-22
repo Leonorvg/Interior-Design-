@@ -6,7 +6,7 @@
 // walls, they just don't get a floor/ceiling patch.
 
 import * as THREE from "three";
-import { buildFloorMaterial } from "./materials.js";
+import { buildFloorMaterial, buildWallMaterial } from "./materials.js";
 
 const WALL_COLOR = "#d9d2c2";
 const CEILING_COLOR = "#f6f3ec";
@@ -86,7 +86,9 @@ export class RoomBuilder {
     this.group.name = "room";
     scene.add(this.group);
 
-    this.wallMaterial = new THREE.MeshStandardMaterial({ color: WALL_COLOR, roughness: 0.9 });
+    this.wallMaterial = buildWallMaterial(WALL_COLOR, "");
+    this._wallColor = WALL_COLOR;
+    this._wallPattern = "";
     this.ceilingMaterial = new THREE.MeshStandardMaterial({ color: CEILING_COLOR, roughness: 0.95, side: THREE.DoubleSide });
     this._floorKey = null;
     this.floorMaterial = null; // built lazily once we know the room's footprint size
@@ -126,7 +128,15 @@ export class RoomBuilder {
   }
 
   _applyMaterials(materials) {
-    this.wallMaterial.color.set(materials?.walls || WALL_COLOR);
+    const wallColor = materials?.walls || WALL_COLOR;
+    const wallPattern = materials?.wallPattern || "";
+    if (wallColor !== this._wallColor || wallPattern !== this._wallPattern) {
+      this._wallColor = wallColor;
+      this._wallPattern = wallPattern;
+      this.wallMaterial.map?.dispose();
+      this.wallMaterial.dispose();
+      this.wallMaterial = buildWallMaterial(wallColor, wallPattern);
+    }
     this.ceilingMaterial.color.set(materials?.ceiling || CEILING_COLOR);
 
     const floorKey = materials?.floor || DEFAULT_FLOOR_KEY;
