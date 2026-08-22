@@ -25,6 +25,10 @@ and how to test each phase.
 
 - **Phase 1 (done):** App shell (top bar, left/right panels, canvas, status
   bar), empty orbitable 3D viewport, JSON data model, undo/redo history.
+- **Phase 2 (done):** Upload a floor plan image, see it as a semi-transparent
+  underlay in the 2D editor (pan/zoom), draw a reference line and enter its
+  real length to calibrate `scale.pixelsPerMeter`. Cursor coordinates and
+  scale show in the status bar in the current unit system.
 
 ## Project structure
 
@@ -34,6 +38,7 @@ css/style.css      # design system
 js/model.js         # data model (createEmptyModel)
 js/store.js          # Store: state + undo/redo history
 js/viewport3d.js      # Three.js scene, camera, lights, controls
-js/main.js             # wires DOM <-> store <-> viewport
+js/editor2d.js          # 2D canvas: underlay image, pan/zoom, scale calibration
+js/main.js                # wires DOM <-> store <-> viewport/editor
 vendor/three/            # vendored Three.js r160 (module + OrbitControls)
 ```

@@ -50,6 +50,14 @@
       <!-- Left panel: tools + furniture catalog -->
       <aside class="panel panel--left">
         <section class="panel-section">
+          <h2 class="panel-section__title">Floor Plan</h2>
+          <input id="floorplan-file-input" type="file" accept="image/*" hidden />
+          <button id="upload-floorplan-btn" class="btn btn--block" type="button">Upload Floor Plan</button>
+          <button id="calibrate-scale-btn" class="btn btn--block" type="button" disabled>Calibrate Scale</button>
+          <p id="floorplan-status" class="placeholder-text">No floor plan uploaded yet.</p>
+        </section>
+
+        <section class="panel-section">
           <h2 class="panel-section__title">Tools</h2>
           <div class="tool-grid">
             <button class="tool-btn active" type="button" title="Select">
@@ -85,7 +93,21 @@
       <main class="canvas-area">
         <div id="viewport-3d" class="viewport"></div>
         <div id="editor-2d" class="viewport viewport--2d" hidden>
-          <p class="placeholder-text placeholder-text--center">2D floor-plan editor arrives in Phase 2 &amp; 3.</p>
+          <canvas id="editor2d-canvas"></canvas>
+          <p id="editor2d-empty-msg" class="placeholder-text placeholder-text--center">Upload a floor plan image to begin tracing.</p>
+          <div id="calibration-popover" class="calibration-popover" hidden>
+            <label class="calibration-popover__label">
+              Real-world length of that line
+              <div class="calibration-popover__row">
+                <input id="calibration-length-input" type="number" min="0.01" step="0.01" autocomplete="off" />
+                <span id="calibration-unit-label">m</span>
+              </div>
+            </label>
+            <div class="calibration-popover__actions">
+              <button id="calibration-cancel-btn" class="btn" type="button">Cancel</button>
+              <button id="calibration-confirm-btn" class="btn btn--accent" type="button">Set Scale</button>
+            </div>
+          </div>
         </div>
       </main>
 
@@ -104,7 +126,7 @@
       <span class="statusbar__sep">·</span>
       <span id="status-coords">x: — , y: —</span>
       <span class="statusbar__sep">·</span>
-      <span id="status-tip">Tip: Phase 1 — orbit the empty room with the mouse.</span>
+      <span id="status-tip">Tip: upload a floor plan, then calibrate its scale.</span>
     </footer>
   </div>
 

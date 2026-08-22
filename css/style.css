@@ -155,6 +155,7 @@ button, input {
 }
 .btn--accent:hover:not(:disabled) { background: var(--accent-strong); }
 .btn--accent:disabled { background: var(--accent); opacity: 0.4; }
+.btn--block { display: block; width: 100%; margin-bottom: 6px; text-align: center; }
 
 /* ---------- Workspace ---------- */
 .workspace {
@@ -237,6 +238,62 @@ button, input {
 }
 .viewport--2d {
   background: var(--surface-1);
+  overflow: hidden;
+}
+
+#editor2d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  display: block;
+}
+#editor2d-canvas.is-panning { cursor: grabbing; }
+#editor2d-canvas.is-calibrating { cursor: crosshair; }
+
+.calibration-popover {
+  position: absolute;
+  background: var(--surface-0);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: 0 6px 20px rgba(28, 26, 23, 0.18);
+  padding: 12px 14px;
+  min-width: 220px;
+  z-index: 5;
+}
+.calibration-popover__label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-500);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.calibration-popover__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.calibration-popover__row input {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: 14px;
+  font-family: var(--font-mono);
+}
+.calibration-popover__row input:focus { outline: none; border-color: var(--accent); }
+.calibration-popover__row span {
+  font-weight: 600;
+  color: var(--ink-700);
+}
+.calibration-popover__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
 }
 
 /* ---------- Status bar ---------- */
