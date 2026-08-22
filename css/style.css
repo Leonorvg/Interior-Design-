@@ -233,6 +233,7 @@ button, input {
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
+.field[hidden] { display: none; }
 .field input {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);

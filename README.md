@@ -20,8 +20,7 @@ Any static file server works (`npx serve`, VS Code "Live Server", etc.).
 
 ## Status
 
-Building in phases per the project spec. See `PROGRESS.md` for what's done
-and how to test each phase.
+Building in phases per the project spec.
 
 - **Phase 1 (done):** App shell (top bar, left/right panels, canvas, status
   bar), empty orbitable 3D viewport, JSON data model, undo/redo history.
@@ -41,6 +40,13 @@ and how to test each phase.
   room. The ceiling is hidden by default in orbit view (so you can see
   inside an enclosed room from above) - toggle it with the "Ceiling"
   button in the top bar.
+- **Phase 5 (done):** Door (`D`) and Window (`N`) tools place openings on a
+  wall by clicking it; they snap to a sensible default size and won't
+  overlap an existing opening. In 3D each wall is built as an extruded
+  shape with a real hole cut for every opening (doors to the floor,
+  windows floating at their sill height), not just a solid box. Openings
+  are selectable/draggable-along-the-wall/editable/deletable in 2D just
+  like walls, with their own inspector panel.
 
 ## Project structure
 

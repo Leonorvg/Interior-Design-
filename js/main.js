@@ -1,14 +1,14 @@
 import { createEmptyModel, generateId } from "./model.js";
 import { Store } from "./store.js";
 import { Viewport3D } from "./viewport3d.js";
-import { Editor2D, METERS_PER_FOOT } from "./editor2d.js";
+import { Editor2D, METERS_PER_FOOT, OPENING_DEFAULTS } from "./editor2d.js";
 import { RoomBuilder } from "./roomBuilder.js";
 
 const DEFAULT_WALL_THICKNESS = 0.1;
 const DEFAULT_WALL_HEIGHT = 2.6;
 
 const store = new Store(createEmptyModel());
-let selectedWallId = null;
+let selectedElement = null; // { kind: "wall" | "opening", id } | null
 
 // --- 3D viewport -----------------------------------------------------
 const viewport3d = new Viewport3D(document.getElementById("viewport-3d"));
@@ -47,8 +47,28 @@ const editor2d = new Editor2D(editor2dCanvas, {
       if (patch.end) wall.end = [patch.end.x, patch.end.y];
     }, { label: "move wall" });
   },
-  onSelectionChange: (wallId) => {
-    selectedWallId = wallId;
+  onOpeningAdded: ({ wallId, type, position }) => {
+    const defaults = OPENING_DEFAULTS[type];
+    store.update((draft) => {
+      draft.openings.push({
+        id: generateId(type),
+        wallId,
+        type,
+        position,
+        width: defaults.width,
+        height: defaults.height,
+        sill: defaults.sill,
+      });
+    }, { label: `add ${type}` });
+  },
+  onOpeningUpdate: (openingId, patch) => {
+    store.update((draft) => {
+      const opening = draft.openings.find((o) => o.id === openingId);
+      if (opening) Object.assign(opening, patch);
+    }, { label: "move opening" });
+  },
+  onSelectionChange: (element) => {
+    selectedElement = element;
     renderInspector(store.getModel());
   },
 });
@@ -80,18 +100,26 @@ calibrateBtn.addEventListener("click", () => {
   statusTip.textContent = "Tip: click two points on the underlay along a wall you know the real length of.";
 });
 
-// --- Tools: select / wall -------------------------------------------------
+// --- Tools: select / wall / door / window ----------------------------------
 const toolSelectBtn = document.getElementById("tool-select-btn");
 const toolWallBtn = document.getElementById("tool-wall-btn");
-const toolButtons = { select: toolSelectBtn, wall: toolWallBtn, calibrate: null };
+const toolDoorBtn = document.getElementById("tool-door-btn");
+const toolWindowBtn = document.getElementById("tool-window-btn");
+const toolButtons = { select: toolSelectBtn, wall: toolWallBtn, door: toolDoorBtn, window: toolWindowBtn, calibrate: null };
+
+const TOOL_TIPS = {
+  select: "Tip: drag to pan, scroll to zoom. Click a wall or opening to select it.",
+  wall: "Tip: click to place wall points. Double-click, Enter, or Esc to finish.",
+  door: "Tip: click a wall to place a door on it.",
+  window: "Tip: click a wall to place a window on it.",
+};
 
 function setTool(tool) {
   editor2d.setTool(tool);
   for (const [name, btn] of Object.entries(toolButtons)) {
     if (btn) btn.classList.toggle("active", name === tool);
   }
-  if (tool === "select") statusTip.textContent = "Tip: drag to pan, scroll to zoom. Click a wall to select it.";
-  else if (tool === "wall") statusTip.textContent = "Tip: click to place wall points. Double-click, Enter, or Esc to finish.";
+  if (TOOL_TIPS[tool]) statusTip.textContent = TOOL_TIPS[tool];
 }
 
 toolSelectBtn.addEventListener("click", () => {
@@ -101,6 +129,14 @@ toolSelectBtn.addEventListener("click", () => {
 toolWallBtn.addEventListener("click", () => {
   setActiveView("2d");
   setTool("wall");
+});
+toolDoorBtn.addEventListener("click", () => {
+  setActiveView("2d");
+  setTool("door");
+});
+toolWindowBtn.addEventListener("click", () => {
+  setActiveView("2d");
+  setTool("window");
 });
 
 // --- Calibration popover --------------------------------------------------
@@ -204,9 +240,15 @@ window.addEventListener("keydown", (e) => {
   } else if (e.key.toLowerCase() === "w") {
     setActiveView("2d");
     setTool("wall");
-  } else if ((e.key === "Delete" || e.key === "Backspace") && selectedWallId) {
+  } else if (e.key.toLowerCase() === "d") {
+    setActiveView("2d");
+    setTool("door");
+  } else if (e.key.toLowerCase() === "n") {
+    setActiveView("2d");
+    setTool("window");
+  } else if ((e.key === "Delete" || e.key === "Backspace") && selectedElement) {
     e.preventDefault();
-    deleteWall(selectedWallId);
+    deleteSelected();
   }
 });
 
@@ -268,17 +310,23 @@ function deleteWall(wallId) {
     draft.openings = draft.openings.filter((o) => o.wallId !== wallId);
   }, { label: "delete wall" });
   editor2d.clearSelection();
-  selectedWallId = null;
+  selectedElement = null;
+}
+
+function deleteSelected() {
+  if (!selectedElement) return;
+  if (selectedElement.kind === "wall") deleteWall(selectedElement.id);
+  else if (selectedElement.kind === "opening") deleteOpening(selectedElement.id);
 }
 
 wallDeleteBtn.addEventListener("click", () => {
-  if (selectedWallId) deleteWall(selectedWallId);
+  if (selectedElement?.kind === "wall") deleteWall(selectedElement.id);
 });
 
 function updateSelectedWall(patch) {
-  if (!selectedWallId) return;
+  if (selectedElement?.kind !== "wall") return;
   store.update((draft) => {
-    const wall = draft.walls.find((w) => w.id === selectedWallId);
+    const wall = draft.walls.find((w) => w.id === selectedElement.id);
     if (wall) Object.assign(wall, patch);
   }, { label: "edit wall" });
 }
@@ -290,21 +338,84 @@ wallEndY.addEventListener("change", () => updateSelectedWall({ end: [parseFloat(
 wallThickness.addEventListener("change", () => updateSelectedWall({ thickness: Math.max(0.02, parseFloat(wallThickness.value) || DEFAULT_WALL_THICKNESS) }));
 wallHeight.addEventListener("change", () => updateSelectedWall({ height: Math.max(0.1, parseFloat(wallHeight.value) || DEFAULT_WALL_HEIGHT) }));
 
-function renderInspector(model) {
-  const wall = selectedWallId ? model.walls.find((w) => w.id === selectedWallId) : null;
-  inspectorEmpty.hidden = !!wall;
-  inspectorWall.hidden = !wall;
-  if (!wall) return;
+// --- Inspector: opening (door/window) properties ---------------------------
+const inspectorOpening = document.getElementById("inspector-opening");
+const openingTypeLabel = document.getElementById("opening-type-label");
+const openingOffset = document.getElementById("opening-offset");
+const openingWidth = document.getElementById("opening-width");
+const openingHeight = document.getElementById("opening-height");
+const openingSill = document.getElementById("opening-sill");
+const openingSillField = document.getElementById("opening-sill-field");
+const openingDeleteBtn = document.getElementById("opening-delete-btn");
 
-  const active = document.activeElement;
-  const fields = { "wall-start-x": wall.start[0], "wall-start-y": wall.start[1], "wall-end-x": wall.end[0], "wall-end-y": wall.end[1], "wall-thickness": wall.thickness, "wall-height": wall.height };
-  for (const [id, value] of Object.entries(fields)) {
-    const el = document.getElementById(id);
-    if (el !== active) el.value = value.toFixed(2);
+function deleteOpening(openingId) {
+  store.update((draft) => {
+    draft.openings = draft.openings.filter((o) => o.id !== openingId);
+  }, { label: "delete opening" });
+  editor2d.clearSelection();
+  selectedElement = null;
+}
+
+openingDeleteBtn.addEventListener("click", () => {
+  if (selectedElement?.kind === "opening") deleteOpening(selectedElement.id);
+});
+
+function updateSelectedOpening(patch) {
+  if (selectedElement?.kind !== "opening") return;
+  store.update((draft) => {
+    const opening = draft.openings.find((o) => o.id === selectedElement.id);
+    if (opening) Object.assign(opening, patch);
+  }, { label: "edit opening" });
+}
+
+function currentSelectedWallLength() {
+  const opening = store.getModel().openings.find((o) => o.id === selectedElement?.id);
+  const wall = opening && store.getModel().walls.find((w) => w.id === opening.wallId);
+  return wall ? Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]) : 0;
+}
+
+openingOffset.addEventListener("change", () => {
+  const length = currentSelectedWallLength();
+  if (length <= 0) return;
+  const offset = Math.max(0, parseFloat(openingOffset.value) || 0);
+  updateSelectedOpening({ position: Math.max(0, Math.min(1, offset / length)) });
+});
+openingWidth.addEventListener("change", () => updateSelectedOpening({ width: Math.max(0.1, parseFloat(openingWidth.value) || 0.9) }));
+openingHeight.addEventListener("change", () => updateSelectedOpening({ height: Math.max(0.1, parseFloat(openingHeight.value) || 1) }));
+openingSill.addEventListener("change", () => updateSelectedOpening({ sill: Math.max(0, parseFloat(openingSill.value) || 0) }));
+
+function renderInspector(model) {
+  const wall = selectedElement?.kind === "wall" ? model.walls.find((w) => w.id === selectedElement.id) : null;
+  const opening = selectedElement?.kind === "opening" ? model.openings.find((o) => o.id === selectedElement.id) : null;
+
+  inspectorEmpty.hidden = !!wall || !!opening;
+  inspectorWall.hidden = !wall;
+  inspectorOpening.hidden = !opening;
+
+  if (wall) {
+    const active = document.activeElement;
+    const fields = { "wall-start-x": wall.start[0], "wall-start-y": wall.start[1], "wall-end-x": wall.end[0], "wall-end-y": wall.end[1], "wall-thickness": wall.thickness, "wall-height": wall.height };
+    for (const [id, value] of Object.entries(fields)) {
+      const el = document.getElementById(id);
+      if (el !== active) el.value = value.toFixed(2);
+    }
+    const length = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+    const units = model.project.units;
+    wallLengthReadout.textContent = units === "metric" ? `${length.toFixed(2)} m` : `${(length / METERS_PER_FOOT).toFixed(2)} ft`;
   }
-  const length = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
-  const units = model.project.units;
-  wallLengthReadout.textContent = units === "metric" ? `${length.toFixed(2)} m` : `${(length / METERS_PER_FOOT).toFixed(2)} ft`;
+
+  if (opening) {
+    const wallForOpening = model.walls.find((w) => w.id === opening.wallId);
+    const wallLength = wallForOpening ? Math.hypot(wallForOpening.end[0] - wallForOpening.start[0], wallForOpening.end[1] - wallForOpening.start[1]) : 0;
+    openingTypeLabel.textContent = opening.type === "door" ? "Door" : "Window";
+    openingSillField.hidden = opening.type === "door";
+    const active = document.activeElement;
+    const fields = { "opening-offset": opening.position * wallLength, "opening-width": opening.width, "opening-height": opening.height, "opening-sill": opening.sill };
+    for (const [id, value] of Object.entries(fields)) {
+      const el = document.getElementById(id);
+      if (el !== active) el.value = value.toFixed(2);
+    }
+  }
 }
 
 // --- Status bar ----------------------------------------------------------

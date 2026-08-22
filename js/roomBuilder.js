@@ -106,7 +106,8 @@ export class RoomBuilder {
     this._clear();
 
     for (const wall of model.walls) {
-      const mesh = this._buildWallMesh(wall);
+      const openings = model.openings.filter((o) => o.wallId === wall.id);
+      const mesh = this._buildWallMesh(wall, openings);
       if (mesh) this.group.add(mesh);
     }
 
@@ -121,15 +122,49 @@ export class RoomBuilder {
     }
   }
 
-  _buildWallMesh(wall) {
+  // Builds the wall as an extruded 2D shape (length x height, in the wall's
+  // own local plane) with a rectangular hole cut for each door/window, then
+  // extrudes it by the wall's thickness. A wall with no openings just gets
+  // an extruded plain rectangle - same code path either way.
+  _buildWallMesh(wall, openings) {
     const dx = wall.end[0] - wall.start[0];
     const dy = wall.end[1] - wall.start[1];
     const length = Math.hypot(dx, dy);
     if (length < 1e-6) return null;
 
-    const geometry = new THREE.BoxGeometry(length, wall.height, wall.thickness);
+    const half = length / 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(-half, 0);
+    shape.lineTo(half, 0);
+    shape.lineTo(half, wall.height);
+    shape.lineTo(-half, wall.height);
+    shape.closePath();
+
+    for (const opening of openings) {
+      const centerU = -half + opening.position * length;
+      const halfW = opening.width / 2;
+      const loU = Math.max(-half, centerU - halfW);
+      const hiU = Math.min(half, centerU + halfW);
+      const sill = opening.sill || 0;
+      const loV = Math.max(0, sill);
+      const hiV = Math.min(wall.height, sill + opening.height);
+      if (hiU <= loU || hiV <= loV) continue;
+
+      const hole = new THREE.Path();
+      hole.moveTo(loU, loV);
+      hole.lineTo(hiU, loV);
+      hole.lineTo(hiU, hiV);
+      hole.lineTo(loU, hiV);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: wall.thickness, bevelEnabled: false });
+    geometry.translate(0, 0, -wall.thickness / 2);
+    geometry.computeVertexNormals();
+
     const mesh = new THREE.Mesh(geometry, this.wallMaterial);
-    mesh.position.set((wall.start[0] + wall.end[0]) / 2, wall.height / 2, (wall.start[1] + wall.end[1]) / 2);
+    mesh.position.set((wall.start[0] + wall.end[0]) / 2, 0, (wall.start[1] + wall.end[1]) / 2);
     mesh.rotation.y = -Math.atan2(dy, dx);
     mesh.castShadow = true;
     mesh.receiveShadow = true;

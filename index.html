@@ -69,11 +69,11 @@
               <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M3 3h18v4H3zm0 14h18v4H3zm0-7h9v3H3zm11 0h7v3h-7z"/></svg>
               <span>Wall</span>
             </button>
-            <button class="tool-btn" type="button" title="Door (Phase 5)" disabled>
+            <button id="tool-door-btn" class="tool-btn" type="button" title="Door (D)">
               <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M6 2h9v20H6zm9 9.5a1 1 0 100 2 1 1 0 000-2z"/></svg>
               <span>Door</span>
             </button>
-            <button class="tool-btn" type="button" title="Window (Phase 5)" disabled>
+            <button id="tool-window-btn" class="tool-btn" type="button" title="Window (N)">
               <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 4h16v16H4V4zm8 0v16M4 12h16"/></svg>
               <span>Window</span>
             </button>
@@ -133,6 +133,19 @@
             </div>
             <p class="field-readout">Length: <span id="wall-length-readout">—</span></p>
             <button id="wall-delete-btn" class="btn btn--block btn--danger" type="button">Delete Wall</button>
+          </div>
+
+          <div id="inspector-opening" class="inspector-form" hidden>
+            <p class="field-readout"><span id="opening-type-label">Door</span></p>
+            <div class="field-row">
+              <label class="field">From wall start (m)<input id="opening-offset" type="number" step="0.01" min="0" /></label>
+              <label class="field">Width (m)<input id="opening-width" type="number" step="0.01" min="0.1" /></label>
+            </div>
+            <div class="field-row">
+              <label class="field">Height (m)<input id="opening-height" type="number" step="0.01" min="0.1" /></label>
+              <label id="opening-sill-field" class="field">Sill height (m)<input id="opening-sill" type="number" step="0.01" min="0" /></label>
+            </div>
+            <button id="opening-delete-btn" class="btn btn--block btn--danger" type="button">Delete</button>
           </div>
         </section>
       </aside>
