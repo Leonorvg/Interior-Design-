@@ -6,10 +6,11 @@
 // walls, they just don't get a floor/ceiling patch.
 
 import * as THREE from "three";
+import { buildFloorMaterial } from "./materials.js";
 
-const WALL_COLOR = 0xd9d2c2;
-const FLOOR_COLOR = 0xc7b9a0;
-const CEILING_COLOR = 0xf6f3ec;
+const WALL_COLOR = "#d9d2c2";
+const CEILING_COLOR = "#f6f3ec";
+const DEFAULT_FLOOR_KEY = "wood-light";
 
 function keyOf(point) {
   return `${point[0].toFixed(4)},${point[1].toFixed(4)}`;
@@ -86,8 +87,9 @@ export class RoomBuilder {
     scene.add(this.group);
 
     this.wallMaterial = new THREE.MeshStandardMaterial({ color: WALL_COLOR, roughness: 0.9 });
-    this.floorMaterial = new THREE.MeshStandardMaterial({ color: FLOOR_COLOR, roughness: 0.85, side: THREE.DoubleSide });
     this.ceilingMaterial = new THREE.MeshStandardMaterial({ color: CEILING_COLOR, roughness: 0.95, side: THREE.DoubleSide });
+    this._floorKey = null;
+    this.floorMaterial = null; // built lazily once we know the room's footprint size
 
     // Hidden by default: an orbit camera above an enclosed room mostly
     // just sees the ceiling's exterior. Walkthrough mode (Phase 8) turns
@@ -104,6 +106,7 @@ export class RoomBuilder {
 
   update(model) {
     this._clear();
+    this._applyMaterials(model.materials);
 
     for (const wall of model.walls) {
       const openings = model.openings.filter((o) => o.wallId === wall.id);
@@ -119,6 +122,19 @@ export class RoomBuilder {
       const ceilingHeight = heights.length ? Math.min(...heights) : 2.6;
       this.group.add(this._buildFloor(loop.points));
       this.group.add(this._buildCeiling(loop.points, ceilingHeight));
+    }
+  }
+
+  _applyMaterials(materials) {
+    this.wallMaterial.color.set(materials?.walls || WALL_COLOR);
+    this.ceilingMaterial.color.set(materials?.ceiling || CEILING_COLOR);
+
+    const floorKey = materials?.floor || DEFAULT_FLOOR_KEY;
+    if (floorKey !== this._floorKey) {
+      this._floorKey = floorKey;
+      this.floorMaterial?.map?.dispose();
+      this.floorMaterial?.dispose();
+      this.floorMaterial = buildFloorMaterial(floorKey);
     }
   }
 
@@ -171,28 +187,45 @@ export class RoomBuilder {
     return mesh;
   }
 
-  _shapeFromLoop(points) {
-    const shape = new THREE.Shape();
-    shape.moveTo(points[0][0], points[0][1]);
-    for (let i = 1; i < points.length; i++) shape.lineTo(points[i][0], points[i][1]);
-    shape.closePath();
-    return shape;
+  // Builds a flat horizontal polygon directly in world (x, y, z) - no
+  // Shape+rotateX round trip, which flips the loop's Z sign for one of the
+  // two rotation directions and silently mirrors the mesh away from the
+  // walls it's supposed to match. UVs are set to (x, z) directly, in
+  // meters, matching how buildFloorMaterial's repeat is scaled.
+  _horizontalPolygon(points, y, faceUp) {
+    const vector2s = points.map(([x, z]) => new THREE.Vector2(x, z));
+    const triangles = THREE.ShapeUtils.triangulateShape(vector2s, []);
+    const positions = [];
+    const uvs = [];
+    for (const [x, z] of points) {
+      positions.push(x, y, z);
+      uvs.push(x, z);
+    }
+    const indices = [];
+    for (const [a, b, c] of triangles) {
+      if (faceUp) indices.push(a, c, b);
+      else indices.push(a, b, c);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
   }
 
   _buildFloor(points) {
-    const geometry = new THREE.ShapeGeometry(this._shapeFromLoop(points));
-    geometry.rotateX(-Math.PI / 2);
+    // Slightly above y=0 to avoid z-fighting with the viewport's world grid,
+    // which sits exactly at y=0.
+    const geometry = this._horizontalPolygon(points, 0.003, true);
     const mesh = new THREE.Mesh(geometry, this.floorMaterial);
-    mesh.position.y = 0;
     mesh.receiveShadow = true;
     return mesh;
   }
 
   _buildCeiling(points, height) {
-    const geometry = new THREE.ShapeGeometry(this._shapeFromLoop(points));
-    geometry.rotateX(Math.PI / 2);
+    const geometry = this._horizontalPolygon(points, height, false);
     const mesh = new THREE.Mesh(geometry, this.ceilingMaterial);
-    mesh.position.y = height;
     mesh.receiveShadow = true;
     mesh.visible = this.ceilingVisible;
     mesh.userData.isCeiling = true;

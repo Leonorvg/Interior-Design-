@@ -54,6 +54,18 @@ Building in phases per the project spec.
   move it (drag its body), rotate it (drag its handle, snaps near 15°
   increments), or edit position/rotation/dimensions/color exactly in the
   inspector - all reflected live in 3D, all undoable.
+- **Phase 7 (done):** A Materials panel with a curated wall-paint palette (7
+  colors + custom picker), 5 floor finishes (light/dark wood, tile, carpet,
+  concrete - each a small procedurally-generated canvas texture, no image
+  assets) and 3 ceiling tones. A Lighting panel drives the sun by
+  azimuth/elevation/intensity (live preview while dragging, one undo step
+  per completed adjustment) and lets you add/position/delete point-light
+  lamps, each shown as a small glowing marker in 3D. Fixed a real bug found
+  while building this: the floor mesh was mirrored across the Z axis
+  (a sign slip in the old Shape+rotateX approach) and z-fighting with the
+  world grid, so it never actually lined up with the walls or read as
+  anything but a flat color - both are fixed by building the floor/ceiling
+  geometry directly in world coordinates instead.
 
 ## Project structure
 
@@ -62,11 +74,12 @@ index.html        # app shell / layout
 css/style.css      # design system
 js/model.js         # data model (createEmptyModel)
 js/store.js          # Store: state + undo/redo history
-js/viewport3d.js      # Three.js scene, camera, lights, controls
+js/viewport3d.js      # Three.js scene, camera, lights, controls, sun, lamps
 js/editor2d.js          # 2D canvas: underlay image, pan/zoom, walls, calibration
 js/roomBuilder.js         # extrudes walls/floor/ceiling into 3D from the model
-js/furnitureCatalog.js      # catalog data + parametric 3D builders per item type
-js/furnitureManager.js        # builds/updates the 3D furniture group from the model
-js/main.js                       # wires DOM <-> store <-> viewport/editor/managers
+js/materials.js            # curated wall/ceiling colors + procedural floor textures
+js/furnitureCatalog.js       # catalog data + parametric 3D builders per item type
+js/furnitureManager.js         # builds/updates the 3D furniture group from the model
+js/main.js                        # wires DOM <-> store <-> viewport/editor/managers
 vendor/three/            # vendored Three.js r160 (module + OrbitControls)
 ```

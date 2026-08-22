@@ -41,6 +41,10 @@ export class Viewport3D {
     this._buildLights();
     this._buildGround();
 
+    this.lampGroup = new THREE.Group();
+    this.lampGroup.name = "lamps";
+    this.scene.add(this.lampGroup);
+
     this._onResize = this._onResize.bind(this);
     window.addEventListener("resize", this._onResize);
 
@@ -117,6 +121,39 @@ export class Viewport3D {
     this.controls.target.set(centerX, Math.min(maxHeight * 0.2, 0.6), centerZ);
     this.camera.position.set(centerX + horizontal, height, centerZ + horizontal);
     this.controls.update();
+  }
+
+  // Direction is a plain [x,y,z] array (need not be normalized); the sun is
+  // positioned along that direction from the origin and always points back
+  // at it, so this is really "which way is the light coming from."
+  setSun(direction, intensity) {
+    const dir = new THREE.Vector3(direction[0], direction[1], direction[2]);
+    if (dir.lengthSq() < 1e-6) dir.set(0.5, 1, 0.3);
+    dir.normalize().multiplyScalar(15);
+    this.sunLight.position.copy(dir);
+    this.sunLight.intensity = intensity;
+  }
+
+  updateLamps(lamps) {
+    for (const child of [...this.lampGroup.children]) {
+      child.geometry?.dispose();
+      this.lampGroup.remove(child);
+    }
+    for (const lamp of lamps) {
+      const light = new THREE.PointLight(0xfff2d9, (lamp.intensity ?? 0.5) * 8, 9, 2);
+      light.position.set(lamp.position[0], lamp.position[1], lamp.position[2]);
+      light.castShadow = true;
+      light.shadow.mapSize.set(512, 512);
+      this.lampGroup.add(light);
+
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.06, 12, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfff2d9, emissive: 0xfff2d9, emissiveIntensity: 1.2 })
+      );
+      marker.position.copy(light.position);
+      marker.userData.lampId = lamp.id;
+      this.lampGroup.add(marker);
+    }
   }
 
   _tick() {

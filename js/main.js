@@ -5,6 +5,7 @@ import { Editor2D, METERS_PER_FOOT, OPENING_DEFAULTS } from "./editor2d.js";
 import { RoomBuilder } from "./roomBuilder.js";
 import { FurnitureManager } from "./furnitureManager.js";
 import { FURNITURE_CATALOG, getCatalogItem, defaultColorFor } from "./furnitureCatalog.js";
+import { WALL_PAINT_PRESETS, CEILING_PAINT_PRESETS, FLOOR_PRESETS } from "./materials.js";
 
 const DEFAULT_WALL_THICKNESS = 0.1;
 const DEFAULT_WALL_HEIGHT = 2.6;
@@ -580,6 +581,149 @@ function renderInspector(model) {
   }
 }
 
+// --- Materials: wall paint / floor / ceiling swatches ----------------------
+function buildSwatchRow(container, presets, currentKeyGetter, onPick) {
+  container.innerHTML = "";
+  for (const preset of presets) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "swatch";
+    btn.title = preset.label;
+    btn.dataset.key = preset.key;
+    btn.style.background = preset.swatch || preset.key;
+    btn.addEventListener("click", () => onPick(preset.key));
+    container.appendChild(btn);
+  }
+  const custom = document.createElement("input");
+  custom.type = "color";
+  custom.className = "swatch";
+  custom.title = "Custom color";
+  custom.addEventListener("input", () => onPick(custom.value));
+  container.appendChild(custom);
+
+  return () => {
+    const currentKey = currentKeyGetter();
+    for (const btn of container.querySelectorAll("button.swatch")) {
+      btn.classList.toggle("active", btn.dataset.key === currentKey);
+    }
+  };
+}
+
+const wallPaintSwatches = document.getElementById("wall-paint-swatches");
+const floorSwatches = document.getElementById("floor-swatches");
+const ceilingPaintSwatches = document.getElementById("ceiling-paint-swatches");
+
+function setWallPaint(key) {
+  store.update((draft) => { draft.materials.walls = key; }, { label: "set wall color" });
+}
+function setFloorMaterial(key) {
+  store.update((draft) => { draft.materials.floor = key; }, { label: "set floor material" });
+}
+function setCeilingPaint(key) {
+  store.update((draft) => { draft.materials.ceiling = key; }, { label: "set ceiling color" });
+}
+
+const refreshWallSwatches = buildSwatchRow(wallPaintSwatches, WALL_PAINT_PRESETS, () => store.getModel().materials.walls, setWallPaint);
+const refreshFloorSwatches = buildSwatchRow(floorSwatches, FLOOR_PRESETS, () => store.getModel().materials.floor, setFloorMaterial);
+const refreshCeilingSwatches = buildSwatchRow(ceilingPaintSwatches, CEILING_PAINT_PRESETS, () => store.getModel().materials.ceiling, setCeilingPaint);
+
+// --- Lighting: sun (azimuth/elevation/intensity) + lamps -------------------
+const sunAzimuth = document.getElementById("sun-azimuth");
+const sunElevation = document.getElementById("sun-elevation");
+const sunIntensity = document.getElementById("sun-intensity");
+const addLampBtn = document.getElementById("add-lamp-btn");
+const lampListEl = document.getElementById("lamp-list");
+
+function azElToDirection(azDeg, elDeg) {
+  const az = (azDeg * Math.PI) / 180;
+  const el = (elDeg * Math.PI) / 180;
+  return [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)];
+}
+function directionToAzEl([x, y, z]) {
+  const len = Math.hypot(x, y, z) || 1;
+  const el = (Math.asin(Math.max(-1, Math.min(1, y / len))) * 180) / Math.PI;
+  let az = (Math.atan2(z / len, x / len) * 180) / Math.PI;
+  if (az < 0) az += 360;
+  return { az, el };
+}
+
+function previewSun() {
+  const direction = azElToDirection(parseFloat(sunAzimuth.value), parseFloat(sunElevation.value));
+  viewport3d.setSun(direction, parseFloat(sunIntensity.value));
+}
+function commitSun() {
+  const direction = azElToDirection(parseFloat(sunAzimuth.value), parseFloat(sunElevation.value));
+  store.update((draft) => {
+    draft.lighting.sunDirection = direction;
+    draft.lighting.sunIntensity = parseFloat(sunIntensity.value);
+  }, { label: "adjust sun" });
+}
+for (const el of [sunAzimuth, sunElevation, sunIntensity]) {
+  el.addEventListener("input", previewSun);
+  el.addEventListener("change", commitSun);
+}
+
+addLampBtn.addEventListener("click", () => {
+  const model = store.getModel();
+  const xs = model.walls.flatMap((w) => [w.start[0], w.end[0]]);
+  const ys = model.walls.flatMap((w) => [w.start[1], w.end[1]]);
+  const cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0;
+  const cy = ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
+  store.update((draft) => {
+    draft.lighting.lamps.push({ id: generateId("lamp"), position: [cx, 2.0, cy], intensity: 0.5 });
+  }, { label: "add lamp" });
+});
+
+function updateLampField(lampId, patch) {
+  store.update((draft) => {
+    const lamp = draft.lighting.lamps.find((l) => l.id === lampId);
+    if (lamp) Object.assign(lamp, patch);
+  }, { label: "edit lamp" });
+}
+
+let lampRowIds = "";
+function renderLamps(model) {
+  const lamps = model.lighting.lamps;
+  const idsKey = lamps.map((l) => l.id).join(",");
+  if (idsKey !== lampRowIds) {
+    lampRowIds = idsKey;
+    lampListEl.innerHTML = "";
+    for (const lamp of lamps) {
+      const row = document.createElement("div");
+      row.className = "lamp-row";
+      row.dataset.lampId = lamp.id;
+      row.innerHTML = `
+        <input type="number" step="0.1" title="X" class="lamp-x" />
+        <input type="number" step="0.1" title="Y (height)" class="lamp-y" />
+        <input type="number" step="0.1" title="Z" class="lamp-z" />
+        <input type="number" step="0.1" min="0" title="Intensity" class="lamp-intensity" />
+        <button type="button" title="Delete lamp">×</button>
+      `;
+      const [xEl, yEl, zEl, iEl] = row.querySelectorAll("input");
+      xEl.addEventListener("change", () => updateLampField(lamp.id, { position: [parseFloat(xEl.value) || 0, parseFloat(yEl.value) || 0, parseFloat(zEl.value) || 0] }));
+      yEl.addEventListener("change", () => updateLampField(lamp.id, { position: [parseFloat(xEl.value) || 0, parseFloat(yEl.value) || 0, parseFloat(zEl.value) || 0] }));
+      zEl.addEventListener("change", () => updateLampField(lamp.id, { position: [parseFloat(xEl.value) || 0, parseFloat(yEl.value) || 0, parseFloat(zEl.value) || 0] }));
+      iEl.addEventListener("change", () => updateLampField(lamp.id, { intensity: Math.max(0, parseFloat(iEl.value) || 0) }));
+      row.querySelector("button").addEventListener("click", () => {
+        store.update((draft) => {
+          draft.lighting.lamps = draft.lighting.lamps.filter((l) => l.id !== lamp.id);
+        }, { label: "delete lamp" });
+      });
+      lampListEl.appendChild(row);
+    }
+  }
+  for (const lamp of lamps) {
+    const row = lampListEl.querySelector(`[data-lamp-id="${lamp.id}"]`);
+    if (!row) continue;
+    const active = document.activeElement;
+    const [xEl, yEl, zEl, iEl] = row.querySelectorAll("input");
+    if (xEl !== active) xEl.value = lamp.position[0].toFixed(2);
+    if (yEl !== active) yEl.value = lamp.position[1].toFixed(2);
+    if (zEl !== active) zEl.value = lamp.position[2].toFixed(2);
+    if (iEl !== active) iEl.value = lamp.intensity.toFixed(2);
+  }
+}
+
 // --- Status bar ----------------------------------------------------------
 const statusScale = document.getElementById("status-scale");
 const statusTip = document.getElementById("status-tip");
@@ -608,6 +752,21 @@ function render(model) {
       ? `Calibrated: ${model.scale.pixelsPerMeter.toFixed(1)} px/m`
       : "Floor plan loaded — set the scale to continue."
     : "No floor plan uploaded yet.";
+
+  refreshWallSwatches();
+  refreshFloorSwatches();
+  refreshCeilingSwatches();
+
+  viewport3d.setSun(model.lighting.sunDirection, model.lighting.sunIntensity);
+  const sunActive = document.activeElement;
+  if (sunActive !== sunAzimuth && sunActive !== sunElevation && sunActive !== sunIntensity) {
+    const { az, el } = directionToAzEl(model.lighting.sunDirection);
+    sunAzimuth.value = az;
+    sunElevation.value = el;
+    sunIntensity.value = model.lighting.sunIntensity;
+  }
+  viewport3d.updateLamps(model.lighting.lamps);
+  renderLamps(model);
 }
 
 store.subscribe(render);

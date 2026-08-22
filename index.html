@@ -165,6 +165,25 @@
             <button id="furniture-delete-btn" class="btn btn--block btn--danger" type="button">Delete</button>
           </div>
         </section>
+
+        <section class="panel-section">
+          <h2 class="panel-section__title">Materials</h2>
+          <p class="field-label">Wall Paint</p>
+          <div id="wall-paint-swatches" class="swatch-row"></div>
+          <p class="field-label">Floor</p>
+          <div id="floor-swatches" class="swatch-row"></div>
+          <p class="field-label">Ceiling</p>
+          <div id="ceiling-paint-swatches" class="swatch-row"></div>
+        </section>
+
+        <section class="panel-section">
+          <h2 class="panel-section__title">Lighting</h2>
+          <label class="field">Sun Azimuth<input id="sun-azimuth" type="range" min="0" max="360" step="1" /></label>
+          <label class="field">Sun Elevation<input id="sun-elevation" type="range" min="5" max="85" step="1" /></label>
+          <label class="field">Sun Intensity<input id="sun-intensity" type="range" min="0" max="2" step="0.05" /></label>
+          <button id="add-lamp-btn" class="btn btn--block" type="button">Add Lamp</button>
+          <div id="lamp-list" class="lamp-list"></div>
+        </section>
       </aside>
     </div>
 
