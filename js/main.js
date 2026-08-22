@@ -2,6 +2,7 @@ import { createEmptyModel, generateId } from "./model.js";
 import { Store } from "./store.js";
 import { Viewport3D } from "./viewport3d.js";
 import { Editor2D, METERS_PER_FOOT, OPENING_DEFAULTS } from "./editor2d.js";
+import { MoodBoard, loadImageFile } from "./moodboard.js";
 import { RoomBuilder } from "./roomBuilder.js";
 import { FurnitureManager } from "./furnitureManager.js";
 import { FURNITURE_CATALOG, getCatalogItem, defaultColorFor } from "./furnitureCatalog.js";
@@ -101,6 +102,106 @@ const editor2d = new Editor2D(editor2dCanvas, {
     furnitureManager.setSelected(element?.kind === "furniture" ? element.id : null);
     renderInspector(store.getModel());
   },
+});
+
+// --- Mood board ------------------------------------------------------------
+const moodboardCanvas = document.getElementById("moodboard-canvas");
+const moodboardEmptyMsg = document.getElementById("moodboard-empty-msg");
+let selectedMoodboardImageId = null;
+
+function addMoodboardImages(files, atWorld) {
+  let index = 0;
+  for (const file of files) {
+    loadImageFile(file)
+      .then(({ src, width, height }) => {
+        const cascade = index++ * 22;
+        const x = (atWorld?.x ?? moodboard.centerWorld().x) - width / 2 + cascade;
+        const y = (atWorld?.y ?? moodboard.centerWorld().y) - height / 2 + cascade;
+        store.update((draft) => {
+          draft.moodboard.images.push({ id: generateId("img"), src, x, y, width, height });
+        }, { label: "add mood board image" });
+      })
+      .catch((err) => window.alert(err.message));
+  }
+}
+
+const moodboard = new MoodBoard(moodboardCanvas, {
+  onImageUpdate: (imageId, patch) => {
+    store.update((draft) => {
+      const item = draft.moodboard.images.find((i) => i.id === imageId);
+      if (item) Object.assign(item, patch);
+    }, { label: "move mood board image" });
+  },
+  onImageDeleted: (imageId) => {
+    store.update((draft) => {
+      draft.moodboard.images = draft.moodboard.images.filter((i) => i.id !== imageId);
+    }, { label: "delete mood board image" });
+  },
+  onStrokeAdded: (stroke) => {
+    store.update((draft) => {
+      draft.moodboard.strokes.push({ id: generateId("stroke"), ...stroke });
+    }, { label: "sketch" });
+  },
+  onStrokesErased: (strokeIds) => {
+    const ids = new Set(strokeIds);
+    store.update((draft) => {
+      draft.moodboard.strokes = draft.moodboard.strokes.filter((s) => !ids.has(s.id));
+    }, { label: "erase sketch" });
+  },
+  onSelectionChange: (imageId) => {
+    selectedMoodboardImageId = imageId;
+  },
+  onFilesDropped: (files, world) => addMoodboardImages(files, world),
+  onClearBoard: () => {
+    store.update((draft) => {
+      draft.moodboard.images = [];
+      draft.moodboard.strokes = [];
+    }, { label: "clear mood board" });
+  },
+});
+
+const moodboardAddImageBtn = document.getElementById("moodboard-add-image-btn");
+const moodboardFileInput = document.getElementById("moodboard-file-input");
+moodboardAddImageBtn.addEventListener("click", () => moodboardFileInput.click());
+moodboardFileInput.addEventListener("change", () => {
+  addMoodboardImages([...moodboardFileInput.files]);
+  moodboardFileInput.value = "";
+});
+
+const boardToolSelectBtn = document.getElementById("board-tool-select-btn");
+const boardToolPenBtn = document.getElementById("board-tool-pen-btn");
+const boardToolEraserBtn = document.getElementById("board-tool-eraser-btn");
+const boardToolButtons = { select: boardToolSelectBtn, pen: boardToolPenBtn, eraser: boardToolEraserBtn };
+function setBoardTool(tool) {
+  moodboard.setTool(tool);
+  for (const [name, btn] of Object.entries(boardToolButtons)) btn.classList.toggle("active", name === tool);
+}
+boardToolSelectBtn.addEventListener("click", () => setBoardTool("select"));
+boardToolPenBtn.addEventListener("click", () => setBoardTool("pen"));
+boardToolEraserBtn.addEventListener("click", () => setBoardTool("eraser"));
+
+const PEN_COLORS = ["#2b2620", "#c9622f", "#3c6e5e", "#4a7a94", "#9fb3c2", "#c9a98f", "#ffffff"];
+const penColorSwatches = document.getElementById("pen-color-swatches");
+for (const color of PEN_COLORS) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "swatch";
+  btn.title = color;
+  btn.style.background = color;
+  btn.addEventListener("click", () => {
+    moodboard.setPenColor(color);
+    for (const b of penColorSwatches.querySelectorAll("button.swatch")) b.classList.toggle("active", b === btn);
+  });
+  penColorSwatches.appendChild(btn);
+}
+penColorSwatches.querySelector("button.swatch").classList.add("active");
+
+const penSizeInput = document.getElementById("pen-size");
+penSizeInput.addEventListener("input", () => moodboard.setPenSize(parseFloat(penSizeInput.value)));
+
+document.getElementById("moodboard-clear-btn").addEventListener("click", () => {
+  if (store.getModel().moodboard.images.length === 0 && store.getModel().moodboard.strokes.length === 0) return;
+  moodboard.clearBoard();
 });
 
 // --- Floor plan upload ---------------------------------------------------
@@ -360,24 +461,38 @@ window.addEventListener("keydown", (e) => {
   } else if ((e.key === "Delete" || e.key === "Backspace") && selectedElement) {
     e.preventDefault();
     deleteSelected();
+  } else if ((e.key === "Delete" || e.key === "Backspace") && selectedMoodboardImageId) {
+    e.preventDefault();
+    moodboard.deleteSelected();
   }
 });
 
-// --- Top bar: 2D / 3D toggle (2D editor arrives in Phase 3) ------------
+// --- Top bar: 2D / 3D / Board toggle ------------------------------------
 const view2dBtn = document.getElementById("view-2d-btn");
 const view3dBtn = document.getElementById("view-3d-btn");
+const viewBoardBtn = document.getElementById("view-board-btn");
 const editor2dContainer = document.getElementById("editor-2d");
 const viewport3dEl = document.getElementById("viewport-3d");
+const moodboardContainer = document.getElementById("moodboard");
+const panelMoodboard = document.getElementById("panel-moodboard");
 function setActiveView(view) {
-  const is3d = view === "3d";
-  view3dBtn.classList.toggle("active", is3d);
-  view2dBtn.classList.toggle("active", !is3d);
-  viewport3dEl.hidden = !is3d;
-  editor2dContainer.hidden = is3d;
-  if (!is3d) {
+  view3dBtn.classList.toggle("active", view === "3d");
+  view2dBtn.classList.toggle("active", view === "2d");
+  viewBoardBtn.classList.toggle("active", view === "board");
+  viewport3dEl.hidden = view !== "3d";
+  editor2dContainer.hidden = view !== "2d";
+  moodboardContainer.hidden = view !== "board";
+  panelMoodboard.hidden = view !== "board";
+
+  if (view === "2d") {
     editor2d.resize();
     return;
   }
+  if (view === "board") {
+    moodboard.resize();
+    return;
+  }
+
   const model = store.getModel();
   if (model.walls.length === 0) return;
   const xs = model.walls.flatMap((w) => [w.start[0], w.end[0]]);
@@ -393,6 +508,7 @@ function setActiveView(view) {
 }
 view3dBtn.addEventListener("click", () => setActiveView("3d"));
 view2dBtn.addEventListener("click", () => setActiveView("2d"));
+viewBoardBtn.addEventListener("click", () => setActiveView("board"));
 setActiveView("3d");
 
 // --- Ceiling visibility toggle (orbit view hides it so you can see in) --
@@ -927,6 +1043,8 @@ function render(model) {
   editor2d.setModel(model);
   roomBuilder.update(model);
   furnitureManager.update(model);
+  moodboard.setModel(model);
+  moodboardEmptyMsg.hidden = model.moodboard.images.length > 0 || model.moodboard.strokes.length > 0;
   renderInspector(model);
   editor2dEmptyMsg.hidden = !!model.floorplanImage;
   calibrateBtn.disabled = !model.floorplanImage;
@@ -957,4 +1075,4 @@ store.subscribe(render);
 render(store.getModel());
 
 // Expose for debugging / next phases.
-window.__app = { store, viewport3d, editor2d, roomBuilder, furnitureManager };
+window.__app = { store, viewport3d, editor2d, roomBuilder, furnitureManager, moodboard };

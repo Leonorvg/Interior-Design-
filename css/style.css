@@ -422,6 +422,23 @@ input[type="range"] {
 #editor2d-canvas.is-calibrating { cursor: crosshair; }
 #editor2d-canvas.is-drawing { cursor: crosshair; }
 
+.viewport--board {
+  background: var(--surface-1);
+  overflow: hidden;
+}
+#moodboard-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  display: block;
+}
+#moodboard-canvas.is-panning { cursor: grabbing; }
+#moodboard-canvas.is-drawing { cursor: crosshair; }
+#moodboard-empty-msg { max-width: 320px; margin: 0 auto; }
+
 .calibration-popover {
   position: absolute;
   background: var(--surface-0);

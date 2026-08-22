@@ -17,6 +17,7 @@ export function createEmptyModel() {
     openings: [],
     furniture: [],
     materials: { floor: "", walls: "", wallPattern: "", ceiling: "" },
+    moodboard: { images: [], strokes: [] },
     lighting: {
       sunDirection: [0.5, 1, 0.3],
       sunIntensity: 1.0,

@@ -24,9 +24,10 @@
       </div>
 
       <div class="topbar__group topbar__group--center">
-        <div class="view-toggle" role="group" aria-label="2D or 3D view">
+        <div class="view-toggle" role="group" aria-label="2D, 3D, or mood board view">
           <button id="view-2d-btn" class="view-toggle__btn" type="button">2D</button>
           <button id="view-3d-btn" class="view-toggle__btn" type="button">3D</button>
+          <button id="view-board-btn" class="view-toggle__btn" type="button">Board</button>
         </div>
       </div>
 
@@ -59,6 +60,30 @@
           <button id="upload-floorplan-btn" class="btn btn--block" type="button">Upload Floor Plan</button>
           <button id="calibrate-scale-btn" class="btn btn--block" type="button" disabled>Calibrate Scale</button>
           <p id="floorplan-status" class="placeholder-text">No floor plan uploaded yet.</p>
+        </section>
+
+        <section id="panel-moodboard" class="panel-section" hidden>
+          <h2 class="panel-section__title">Mood Board</h2>
+          <input id="moodboard-file-input" type="file" accept="image/*" multiple hidden />
+          <button id="moodboard-add-image-btn" class="btn btn--block" type="button">Add Image(s)</button>
+          <div class="tool-grid">
+            <button id="board-tool-select-btn" class="tool-btn active" type="button" title="Select / move / resize">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 2l16 8-7 1.5L11 19z"/></svg>
+              <span>Select</span>
+            </button>
+            <button id="board-tool-pen-btn" class="tool-btn" type="button" title="Sketch">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zm17.71-10.04a1 1 0 000-1.42l-2.5-2.5a1 1 0 00-1.42 0l-1.96 1.96 3.75 3.75z"/></svg>
+              <span>Pen</span>
+            </button>
+            <button id="board-tool-eraser-btn" class="tool-btn" type="button" title="Erase sketch strokes">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M16.24 3.56l4.2 4.2a1 1 0 010 1.42L12 17.62 5.38 11l7.42-7.42a1 1 0 011.42 0zM3 21h6.5l-4-4H3v4z"/></svg>
+              <span>Eraser</span>
+            </button>
+          </div>
+          <p class="field-label">Pen Color</p>
+          <div id="pen-color-swatches" class="swatch-row"></div>
+          <label class="field">Brush Size<input id="pen-size" type="range" min="1" max="16" step="1" value="4" /></label>
+          <button id="moodboard-clear-btn" class="btn btn--block btn--danger" type="button">Clear Board</button>
         </section>
 
         <section class="panel-section">
@@ -118,6 +143,10 @@
               <button id="calibration-confirm-btn" class="btn btn--accent" type="button">Set Scale</button>
             </div>
           </div>
+        </div>
+        <div id="moodboard" class="viewport viewport--board" hidden>
+          <canvas id="moodboard-canvas"></canvas>
+          <p id="moodboard-empty-msg" class="placeholder-text placeholder-text--center">Add photos, textures, or color references for inspiration. Sketch on top with the pen tool.</p>
         </div>
       </main>
 
