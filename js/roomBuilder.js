@@ -130,12 +130,21 @@ export class RoomBuilder {
   _applyMaterials(materials) {
     const wallColor = materials?.walls || WALL_COLOR;
     const wallPattern = materials?.wallPattern || "";
-    if (wallColor !== this._wallColor || wallPattern !== this._wallPattern) {
+    const wallCustomImage = materials?.wallCustomImage || "";
+    const wallPatternScale = materials?.wallPatternScale || 1;
+    if (
+      wallColor !== this._wallColor ||
+      wallPattern !== this._wallPattern ||
+      wallCustomImage !== this._wallCustomImage ||
+      wallPatternScale !== this._wallPatternScale
+    ) {
       this._wallColor = wallColor;
       this._wallPattern = wallPattern;
+      this._wallCustomImage = wallCustomImage;
+      this._wallPatternScale = wallPatternScale;
       this.wallMaterial.map?.dispose();
       this.wallMaterial.dispose();
-      this.wallMaterial = buildWallMaterial(wallColor, wallPattern);
+      this.wallMaterial = buildWallMaterial(wallColor, wallPattern, wallCustomImage, wallPatternScale);
     }
     this.ceilingMaterial.color.set(materials?.ceiling || CEILING_COLOR);
 

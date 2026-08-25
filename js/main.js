@@ -3,6 +3,7 @@ import { Store } from "./store.js";
 import { Viewport3D } from "./viewport3d.js";
 import { Editor2D, METERS_PER_FOOT, OPENING_DEFAULTS } from "./editor2d.js";
 import { MoodBoard, loadImageFile } from "./moodboard.js";
+import { readImageFile, toDataURL, coverCropDataURL, averageColorHex } from "./imageUtils.js";
 import { RoomBuilder } from "./roomBuilder.js";
 import { FurnitureManager } from "./furnitureManager.js";
 import { FURNITURE_CATALOG, getCatalogItem, defaultColorFor } from "./furnitureCatalog.js";
@@ -817,6 +818,34 @@ furnitureHeight.addEventListener("change", () => {
 furnitureColor.addEventListener("input", () => updateSelectedFurniture({ color: furnitureColor.value }));
 furniturePrice.addEventListener("change", () => updateSelectedFurniture({ price: Math.max(0, parseFloat(furniturePrice.value) || 0) }));
 
+const furniturePhotoUploadBtn = document.getElementById("furniture-photo-upload-btn");
+const furniturePhotoFileInput = document.getElementById("furniture-photo-file-input");
+const furniturePhotoPreview = document.getElementById("furniture-photo-preview");
+const furniturePhotoThumb = document.getElementById("furniture-photo-thumb");
+const furniturePhotoRemoveBtn = document.getElementById("furniture-photo-remove-btn");
+
+furniturePhotoUploadBtn.addEventListener("click", () => furniturePhotoFileInput.click());
+furniturePhotoFileInput.addEventListener("change", async () => {
+  const file = furniturePhotoFileInput.files[0];
+  furniturePhotoFileInput.value = "";
+  const item = store.getModel().furniture.find((f) => f.id === selectedElement?.id);
+  if (!file || !item) return;
+  try {
+    const img = await readImageFile(file);
+    const aspect = item.dimensions[0] / item.dimensions[2];
+    const photoSrc = coverCropDataURL(img, aspect, 640);
+    const color = averageColorHex(img);
+    updateSelectedFurniture({ photoSrc, color });
+  } catch (err) {
+    window.alert(err.message);
+  }
+});
+furniturePhotoRemoveBtn.addEventListener("click", () => {
+  const item = store.getModel().furniture.find((f) => f.id === selectedElement?.id);
+  if (!item) return;
+  updateSelectedFurniture({ photoSrc: "", color: toHexColor(defaultColorFor(item.type)) });
+});
+
 function renderInspector(model) {
   const wall = selectedElement?.kind === "wall" ? model.walls.find((w) => w.id === selectedElement.id) : null;
   const opening = selectedElement?.kind === "opening" ? model.openings.find((o) => o.id === selectedElement.id) : null;
@@ -864,6 +893,8 @@ function renderInspector(model) {
     if (furnitureHeight !== active) furnitureHeight.value = furniture.dimensions[2].toFixed(2);
     if (furnitureColor !== active) furnitureColor.value = furniture.color || "#a89c86";
     if (furniturePrice !== active) furniturePrice.value = furniture.price || "";
+    furniturePhotoPreview.hidden = !furniture.photoSrc;
+    if (furniture.photoSrc) furniturePhotoThumb.src = furniture.photoSrc;
   }
 }
 
@@ -925,6 +956,45 @@ const refreshWallPatternSwatches = buildSwatchRow(
 );
 const refreshFloorSwatches = buildSwatchRow(floorSwatches, FLOOR_PRESETS, () => store.getModel().materials.floor, setFloorMaterial);
 const refreshCeilingSwatches = buildSwatchRow(ceilingPaintSwatches, CEILING_PAINT_PRESETS, () => store.getModel().materials.ceiling, setCeilingPaint);
+
+// --- Materials: custom wallpaper photo --------------------------------------
+const wallPatternUploadBtn = document.getElementById("wall-pattern-upload-btn");
+const wallPatternFileInput = document.getElementById("wall-pattern-file-input");
+const wallPatternCustomPreview = document.getElementById("wall-pattern-custom-preview");
+const wallPatternCustomThumb = document.getElementById("wall-pattern-custom-thumb");
+const wallPatternScaleField = document.getElementById("wall-pattern-scale-field");
+const wallPatternScaleInput = document.getElementById("wall-pattern-scale");
+
+wallPatternUploadBtn.addEventListener("click", () => wallPatternFileInput.click());
+wallPatternFileInput.addEventListener("change", async () => {
+  const file = wallPatternFileInput.files[0];
+  wallPatternFileInput.value = "";
+  if (!file) return;
+  try {
+    const img = await readImageFile(file);
+    const src = toDataURL(img, 700);
+    store.update((draft) => {
+      draft.materials.wallCustomImage = src;
+      draft.materials.wallPattern = "custom";
+    }, { label: "upload wallpaper photo" });
+  } catch (err) {
+    window.alert(err.message);
+  }
+});
+wallPatternCustomPreview.addEventListener("click", () => setWallPattern("custom"));
+wallPatternScaleInput.addEventListener("change", () => {
+  store.update((draft) => {
+    draft.materials.wallPatternScale = parseFloat(wallPatternScaleInput.value) || 1;
+  }, { label: "set wallpaper scale" });
+});
+
+function refreshWallPatternCustom() {
+  const materials = store.getModel().materials;
+  wallPatternCustomPreview.hidden = !materials.wallCustomImage;
+  if (materials.wallCustomImage) wallPatternCustomThumb.src = materials.wallCustomImage;
+  wallPatternScaleField.hidden = materials.wallPattern !== "custom";
+  if (document.activeElement !== wallPatternScaleInput) wallPatternScaleInput.value = materials.wallPatternScale || 1;
+}
 
 // --- Lighting: sun (azimuth/elevation/intensity) + lamps -------------------
 const sunAzimuth = document.getElementById("sun-azimuth");
@@ -1056,6 +1126,7 @@ function render(model) {
 
   refreshWallSwatches();
   refreshWallPatternSwatches();
+  refreshWallPatternCustom();
   refreshFloorSwatches();
   refreshCeilingSwatches();
 

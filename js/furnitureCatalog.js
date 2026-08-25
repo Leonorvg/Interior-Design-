@@ -171,3 +171,38 @@ export function buildFurnitureMesh(type, dimensions, color) {
   else box(group, mat, w, h, d, 0, h / 2, 0);
   return group;
 }
+
+// A photo of a specific piece isn't a real 3D scan, so rather than trying
+// to texture one face of the parametric multi-part builders above (which
+// don't have one obvious "front" panel - a sofa is four boxes), a photo
+// replaces the whole item with a single plain box: the photo on the front
+// face (the same +Z-local face the 2D editor's orientation tick points
+// to), and the photo's average color on the other five so it doesn't read
+// as blank from the side/back.
+const _photoTextureCache = new Map(); // src -> THREE.Texture
+
+function _photoTexture(src) {
+  let texture = _photoTextureCache.get(src);
+  if (!texture) {
+    texture = new THREE.TextureLoader().load(src);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    _photoTextureCache.set(src, texture);
+  }
+  return texture;
+}
+
+export function buildPhotoFurnitureMesh(dimensions, photoSrc, avgColor) {
+  const group = new THREE.Group();
+  const [w, d, h] = dimensions;
+  const sideMat = new THREE.MeshStandardMaterial({ color: avgColor || 0xa89c86, roughness: 0.85 });
+  const frontMat = new THREE.MeshStandardMaterial({ map: _photoTexture(photoSrc), roughness: 0.85 });
+  // BoxGeometry material group order: +X, -X, +Y, -Y, +Z, -Z. Depth (d) is
+  // along Z, and +Z-local is "front" - see comment above.
+  const materials = [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat];
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), materials);
+  mesh.position.set(0, h / 2, 0);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  return group;
+}

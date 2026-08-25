@@ -202,6 +202,16 @@
               <label class="field">Color<input id="furniture-color" type="color" /></label>
               <label class="field">Price<input id="furniture-price" type="number" step="0.01" min="0" placeholder="0.00" /></label>
             </div>
+            <p class="field-label">Photo</p>
+            <input id="furniture-photo-file-input" type="file" accept="image/*" hidden />
+            <div id="furniture-photo-preview" class="photo-preview" hidden>
+              <img id="furniture-photo-thumb" alt="Furniture photo" />
+              <button id="furniture-photo-remove-btn" class="icon-btn" type="button" title="Remove photo">
+                <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M6.4 4.98L4.98 6.4 10.59 12l-5.61 5.6 1.41 1.42L12 13.4l5.6 5.61 1.42-1.41L13.4 12l5.61-5.6-1.41-1.42L12 10.59z"/></svg>
+              </button>
+            </div>
+            <button id="furniture-photo-upload-btn" class="btn btn--block" type="button">Upload Photo of This Piece</button>
+            <p class="placeholder-text">Replaces the model with a box sized to fit, photo on the front face. Best viewed from the front.</p>
             <button id="furniture-delete-btn" class="btn btn--block btn--danger" type="button">Delete</button>
           </div>
         </section>
@@ -212,6 +222,13 @@
           <div id="wall-paint-swatches" class="swatch-row"></div>
           <p class="field-label">Wall Pattern</p>
           <div id="wall-pattern-swatches" class="swatch-row"></div>
+          <input id="wall-pattern-file-input" type="file" accept="image/*" hidden />
+          <button id="wall-pattern-upload-btn" class="btn btn--block" type="button">Upload Custom Wallpaper</button>
+          <div id="wall-pattern-custom-preview" class="photo-preview" hidden>
+            <img id="wall-pattern-custom-thumb" alt="Custom wallpaper" />
+            <span id="wall-pattern-custom-label" class="photo-preview__label">Custom photo — tap to use</span>
+          </div>
+          <label id="wall-pattern-scale-field" class="field" hidden>Repeat Size (m)<input id="wall-pattern-scale" type="range" min="0.1" max="3" step="0.1" value="1" /></label>
           <p class="field-label">Floor</p>
           <div id="floor-swatches" class="swatch-row"></div>
           <p class="field-label">Ceiling</p>

@@ -352,6 +352,33 @@ input[type="range"] {
   accent-color: var(--accent);
 }
 
+.photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.photo-preview[hidden] { display: none; }
+.photo-preview img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.photo-preview__label {
+  font-size: 11px;
+  color: var(--ink-500);
+  flex: 1;
+}
+#furniture-photo-preview { cursor: default; }
+#furniture-photo-remove-btn { margin-left: auto; }
+
 .lamp-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .lamp-row {
   display: grid;

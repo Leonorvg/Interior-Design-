@@ -9,6 +9,8 @@
 // Board space has no real-world scale - it's just screen pixels at zoom 1,
 // panned/zoomed like the 2D editor's camera.
 
+import { readImageFile, toDataURL } from "./imageUtils.js";
+
 const IMAGE_HANDLE_PX = 11;
 const DELETE_BADGE_PX = 10;
 const HANDLE_HIT_PX = 16;
@@ -26,31 +28,11 @@ function dist(a, b) {
 // model on every edit anywhere in the app (undo/redo snapshots), so
 // several full-resolution photos would slow down unrelated actions like
 // dragging a wall.
-export function loadImageFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Couldn't read that file."));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Couldn't decode that image."));
-      img.onload = () => {
-        const scale = Math.min(1, MAX_STORED_DIMENSION / Math.max(img.width, img.height));
-        const storedW = Math.round(img.width * scale);
-        const storedH = Math.round(img.height * scale);
-        const canvas = document.createElement("canvas");
-        canvas.width = storedW;
-        canvas.height = storedH;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, storedW, storedH);
-        const src = canvas.toDataURL("image/jpeg", 0.86);
-
-        const placeScale = Math.min(1, DEFAULT_PLACED_DIMENSION / Math.max(storedW, storedH));
-        resolve({ src, width: storedW * placeScale, height: storedH * placeScale });
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
+export async function loadImageFile(file) {
+  const img = await readImageFile(file);
+  const src = toDataURL(img, MAX_STORED_DIMENSION);
+  const placeScale = Math.min(1, DEFAULT_PLACED_DIMENSION / Math.max(img.width, img.height));
+  return { src, width: img.width * placeScale, height: img.height * placeScale };
 }
 
 export class MoodBoard {

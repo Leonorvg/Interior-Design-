@@ -4,7 +4,7 @@
 // furniture-catalog scale of this app rather than trying to diff meshes.
 
 import * as THREE from "three";
-import { buildFurnitureMesh } from "./furnitureCatalog.js";
+import { buildFurnitureMesh, buildPhotoFurnitureMesh } from "./furnitureCatalog.js";
 
 const SELECTED_OUTLINE_COLOR = 0x3c6e5e;
 
@@ -27,7 +27,9 @@ export class FurnitureManager {
   update(model) {
     this._clear();
     for (const item of model.furniture) {
-      const mesh = buildFurnitureMesh(item.type, item.dimensions, item.color || undefined);
+      const mesh = item.photoSrc
+        ? buildPhotoFurnitureMesh(item.dimensions, item.photoSrc, item.color || undefined)
+        : buildFurnitureMesh(item.type, item.dimensions, item.color || undefined);
       mesh.position.set(item.position[0], 0, item.position[1]);
       mesh.rotation.y = -item.rotation;
       mesh.userData.furnitureId = item.id;

@@ -244,8 +244,22 @@ const WALL_PATTERN_GENERATORS = {
 // which would double-apply the color. Wall shapes are built in meters in
 // their own local (u,v) plane and Three's default extrude UV generator
 // passes those through unscaled, so repeat=1 matches the floor convention.
-export function buildWallMaterial(colorHex, patternKey) {
+// `customImageSrc` is a user-uploaded photo (a real wallpaper swatch, a
+// screenshot, a fabric photo) used as-is - unlike the procedural patterns
+// it isn't re-tinted by the wall color. `patternScale` is the size, in
+// meters, of one repeat of that image (repeat=1/patternScale matches the
+// "1 repeat per meter" convention the procedural patterns and floor
+// materials already use).
+export function buildWallMaterial(colorHex, patternKey, customImageSrc, patternScale) {
   const base = colorHex || "#d9d2c2";
+  if (patternKey === "custom" && customImageSrc) {
+    const texture = new THREE.TextureLoader().load(customImageSrc);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const scale = patternScale > 0 ? patternScale : 1;
+    texture.repeat.set(1 / scale, 1 / scale);
+    return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95 });
+  }
   const generator = WALL_PATTERN_GENERATORS[patternKey];
   if (!generator) {
     return new THREE.MeshStandardMaterial({ color: base, roughness: 0.9 });
