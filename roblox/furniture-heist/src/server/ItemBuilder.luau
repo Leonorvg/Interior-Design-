@@ -98,6 +98,46 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 		top = math.max(top, pd.pos.Y + pd.size.Y / 2)
 	end
 
+	-- Glowing rarity ring under the item, plus a light for Rare and above
+	local rarityIndex = Config.rarityIndex(def.rarity)
+	local rarityColor = if def.rarity == "Secret" then Color3.new(1, 1, 1) else Config.Rarities[def.rarity].color
+	local ring = Instance.new("Part")
+	ring.Name = "RarityRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.12, 7.4, 7.4)
+	ring.CFrame = CFrame.new(0, 0.06, 0) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Color = rarityColor
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = if rarityIndex >= 3 then 0.25 else 0.6
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.Parent = model
+
+	if rarityIndex >= 3 then
+		local light = Instance.new("PointLight")
+		light.Color = rarityColor
+		light.Range = 6 + rarityIndex * 2
+		light.Brightness = 0.6 + rarityIndex * 0.25
+		light.Shadows = false
+		light.Parent = root
+	end
+	if rarityIndex >= 5 then
+		local aura = Instance.new("ParticleEmitter")
+		aura.Color = ColorSequence.new(rarityColor)
+		aura.LightEmission = 1
+		aura.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+		aura.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		aura.Lifetime = NumberRange.new(1.2, 2)
+		aura.Speed = NumberRange.new(1.5, 3)
+		aura.SpreadAngle = Vector2.new(30, 30)
+		aura.EmissionDirection = Enum.NormalId.Top
+		aura.Rate = 6 + (rarityIndex - 5) * 6
+		aura.Parent = root
+		model:SetAttribute("Showcase", true) -- clients slowly spin these
+	end
+
 	if mut == "Rainbow" then
 		CollectionService:AddTag(model, "RainbowItem")
 	end

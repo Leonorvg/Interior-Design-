@@ -13,6 +13,7 @@ local Plots = require(script.Parent.Plots)
 local Combat = {}
 
 local notify: (Player?, string, Color3?) -> () = function() end
+local fx: (Player, string, any, any) -> () = function() end
 local lastSwing: { [Player]: number } = {}
 
 local BASE_GRIP = CFrame.new(0, -1.6, 0)
@@ -61,6 +62,8 @@ local function swing(tool: Tool)
 				if offset.Magnitude <= Config.BONK_RANGE and offset.Magnitude > 0
 					and root.CFrame.LookVector:Dot(offset.Unit) > 0.2 then
 					knockback(oroot, offset)
+					fx(player, "bonk", oroot.Position, nil)
+					fx(other, "bonk", oroot.Position, nil)
 					if Plots.isCarrying(other) then
 						Plots.dropCarry(other, "bonk")
 						notify(player, "BONK! You stopped " .. other.DisplayName .. "'s heist!", Color3.fromRGB(110, 255, 130))
@@ -116,8 +119,9 @@ function Combat.giveBat(player: Player)
 	end
 end
 
-function Combat.init(notifyFn)
+function Combat.init(notifyFn, fxFn)
 	notify = notifyFn
+	fx = fxFn
 	Players.PlayerRemoving:Connect(function(player)
 		lastSwing[player] = nil
 	end)

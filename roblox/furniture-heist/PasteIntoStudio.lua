@@ -17,6 +17,8 @@ local function make(class, name, parent, source)
 	s.Source = source
 	s.Parent = parent
 end
+pcall(function() workspace.StreamingEnabled = false end)
+pcall(function() game:GetService("Lighting").Technology = Enum.Technology.Future end)
 local shared = folder("Shared", game:GetService("ReplicatedStorage"))
 local server = folder("Server", game:GetService("ServerScriptService"))
 local client = folder("Client", game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts"))
@@ -481,6 +483,7 @@ local Plots = require(script.Parent.Plots)
 local Combat = {}
 
 local notify: (Player?, string, Color3?) -> () = function() end
+local fx: (Player, string, any, any) -> () = function() end
 local lastSwing: { [Player]: number } = {}
 
 local BASE_GRIP = CFrame.new(0, -1.6, 0)
@@ -529,6 +532,8 @@ local function swing(tool: Tool)
 				if offset.Magnitude <= Config.BONK_RANGE and offset.Magnitude > 0
 					and root.CFrame.LookVector:Dot(offset.Unit) > 0.2 then
 					knockback(oroot, offset)
+					fx(player, "bonk", oroot.Position, nil)
+					fx(other, "bonk", oroot.Position, nil)
 					if Plots.isCarrying(other) then
 						Plots.dropCarry(other, "bonk")
 						notify(player, "BONK! You stopped " .. other.DisplayName .. "'s heist!", Color3.fromRGB(110, 255, 130))
@@ -584,8 +589,9 @@ function Combat.giveBat(player: Player)
 	end
 end
 
-function Combat.init(notifyFn)
+function Combat.init(notifyFn, fxFn)
 	notify = notifyFn
+	fx = fxFn
 	Players.PlayerRemoving:Connect(function(player)
 		lastSwing[player] = nil
 	end)
@@ -909,6 +915,258 @@ end
 
 return Data
 ]=])
+make("ModuleScript", "Decor", server, [=[
+--[[
+	Visual polish: lighting and post-processing, terrain grass and ponds, the
+	big title sign, lamp posts, gardens, and per-room decorations.
+]]
+
+local Lighting = game:GetService("Lighting")
+
+local World = require(script.Parent.World)
+
+local Decor = {}
+
+local part = World.part
+
+local function clearClass(parent: Instance, className: string)
+	for _, child in parent:GetChildren() do
+		if child.ClassName == className then
+			child:Destroy()
+		end
+	end
+end
+
+local function setupLighting()
+	Lighting.ClockTime = 14.5
+	Lighting.Brightness = 3
+	Lighting.Ambient = Color3.fromRGB(95, 95, 115)
+	Lighting.OutdoorAmbient = Color3.fromRGB(145, 145, 165)
+	Lighting.EnvironmentDiffuseScale = 1
+	Lighting.EnvironmentSpecularScale = 1
+	Lighting.GlobalShadows = true
+	Lighting.ShadowSoftness = 0.25
+
+	for _, className in { "Sky", "Atmosphere", "BloomEffect", "ColorCorrectionEffect", "SunRaysEffect", "DepthOfFieldEffect" } do
+		clearClass(Lighting, className)
+	end
+
+	local sky = Instance.new("Sky")
+	sky.SunAngularSize = 14
+	sky.MoonAngularSize = 9
+	sky.StarCount = 4000
+	sky.Parent = Lighting
+
+	local atmosphere = Instance.new("Atmosphere")
+	atmosphere.Density = 0.3
+	atmosphere.Offset = 0.2
+	atmosphere.Color = Color3.fromRGB(210, 195, 255)
+	atmosphere.Decay = Color3.fromRGB(120, 110, 160)
+	atmosphere.Glare = 0.4
+	atmosphere.Haze = 1.2
+	atmosphere.Parent = Lighting
+
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.7
+	bloom.Size = 28
+	bloom.Threshold = 1.2
+	bloom.Parent = Lighting
+
+	local color = Instance.new("ColorCorrectionEffect")
+	color.Saturation = 0.18
+	color.Contrast = 0.08
+	color.Brightness = 0.02
+	color.TintColor = Color3.fromRGB(255, 250, 245)
+	color.Parent = Lighting
+
+	local rays = Instance.new("SunRaysEffect")
+	rays.Intensity = 0.06
+	rays.Spread = 0.7
+	rays.Parent = Lighting
+end
+
+local function setupTerrain()
+	local terrain = workspace.Terrain
+	terrain:Clear()
+	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 190, 85))
+	terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(235, 215, 165))
+	terrain:FillBlock(CFrame.new(0, -4, 0), Vector3.new(440, 8, 440), Enum.Material.Grass)
+
+	-- Two ponds out past the trees
+	for _, x in { -172, 172 } do
+		terrain:FillBlock(CFrame.new(x, -2, -60), Vector3.new(36, 4, 52), Enum.Material.Sand)
+		terrain:FillBlock(CFrame.new(x, -2, -60), Vector3.new(28, 4, 44), Enum.Material.Water)
+	end
+	terrain.WaterColor = Color3.fromRGB(70, 170, 220)
+	terrain.WaterTransparency = 0.6
+	terrain.WaterWaveSize = 0.1
+end
+
+local function signFace(adornee: BasePart, face: Enum.NormalId, text: string)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 30
+	gui.LightInfluence = 0
+	gui.Brightness = 2
+	gui.Parent = adornee
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundColor3 = Color3.fromRGB(35, 25, 60)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.Text = text
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Parent = gui
+
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 120, 220)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 230, 120)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(110, 220, 255)),
+	})
+	gradient.Parent = label
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 4
+	stroke.Color = Color3.fromRGB(20, 10, 40)
+	stroke.Parent = label
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0.08, 0)
+	padding.PaddingBottom = UDim.new(0.08, 0)
+	padding.Parent = label
+end
+
+local function titleSign(map: Instance)
+	local dark = Color3.fromRGB(35, 25, 60)
+	for _, x in { -13, 13 } do
+		part(map, Vector3.new(2, 27, 2), CFrame.new(x, 13.5, 0), dark, Enum.Material.Metal)
+		part(map, Vector3.new(2.4, 27, 0.4), CFrame.new(x, 13.5, -1.2), Color3.fromRGB(255, 90, 210), Enum.Material.Neon)
+		part(map, Vector3.new(2.4, 27, 0.4), CFrame.new(x, 13.5, 1.2), Color3.fromRGB(90, 220, 255), Enum.Material.Neon)
+	end
+	local beam = part(map, Vector3.new(30, 8, 2), CFrame.new(0, 25, 0), dark)
+	signFace(beam, Enum.NormalId.Front, "FURNITURE HEIST")
+	signFace(beam, Enum.NormalId.Back, "FURNITURE HEIST")
+	part(map, Vector3.new(30.6, 0.5, 2.4), CFrame.new(0, 29.2, 0), Color3.fromRGB(255, 230, 120), Enum.Material.Neon)
+	part(map, Vector3.new(30.6, 0.5, 2.4), CFrame.new(0, 20.8, 0), Color3.fromRGB(255, 230, 120), Enum.Material.Neon)
+end
+
+local function lampPost(parent: Instance, position: Vector3)
+	local base = CFrame.new(position)
+	local metal = Color3.fromRGB(45, 40, 60)
+	part(parent, Vector3.new(1.4, 0.6, 1.4), base * CFrame.new(0, 0.3, 0), metal, Enum.Material.Metal)
+	part(parent, Vector3.new(0.5, 9, 0.5), base * CFrame.new(0, 4.8, 0), metal, Enum.Material.Metal)
+	part(parent, Vector3.new(1.8, 0.3, 1.8), base * CFrame.new(0, 10.6, 0), metal, Enum.Material.Metal)
+	local lantern = part(parent, Vector3.new(1.3, 1.5, 1.3), base * CFrame.new(0, 9.7, 0), Color3.fromRGB(255, 220, 150), Enum.Material.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 210, 150)
+	light.Range = 20
+	light.Brightness = 1.4
+	light.Shadows = false
+	light.Parent = lantern
+end
+
+local FLOWER_COLORS = {
+	Color3.fromRGB(255, 110, 150),
+	Color3.fromRGB(255, 220, 90),
+	Color3.fromRGB(190, 120, 255),
+	Color3.fromRGB(255, 255, 255),
+	Color3.fromRGB(255, 150, 70),
+}
+
+local function gardens(map: Instance)
+	local seed = 0
+	for _, side in { -1, 1 } do
+		for _, z in { -140, -70, 0, 70, 140 } do
+			for x = 34, 86, 4.5 do
+				seed += 1
+				part(map, Vector3.new(4.2, 4.2, 4.2), CFrame.new(side * x, 0.9, z), Color3.fromRGB(70, 150, 70), Enum.Material.Grass, {
+					Shape = Enum.PartType.Ball,
+				})
+				part(map, Vector3.new(0.9, 0.9, 0.9), CFrame.new(side * x + ((seed % 3) - 1) * 0.8, 3.1, z + ((seed % 2) * 2 - 1) * 0.7), FLOWER_COLORS[seed % #FLOWER_COLORS + 1], Enum.Material.SmoothPlastic, {
+					Shape = Enum.PartType.Ball,
+				})
+			end
+		end
+	end
+end
+
+local function plant(parent: Instance, cf: CFrame)
+	part(parent, Vector3.new(2.2, 2.4, 2.4), cf * CFrame.new(0, 1.1, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(200, 110, 80), Enum.Material.Slate, {
+		Shape = Enum.PartType.Cylinder,
+	})
+	part(parent, Vector3.new(3.4, 3.4, 3.4), cf * CFrame.new(0, 3.5, 0), Color3.fromRGB(80, 170, 80), Enum.Material.Grass, {
+		Shape = Enum.PartType.Ball,
+	})
+	part(parent, Vector3.new(2.4, 2.4, 2.4), cf * CFrame.new(0.7, 4.9, 0.4), Color3.fromRGB(95, 190, 95), Enum.Material.Grass, {
+		Shape = Enum.PartType.Ball,
+	})
+end
+
+local function floorLamp(parent: Instance, cf: CFrame, color: Color3)
+	part(parent, Vector3.new(1.6, 0.3, 1.6), cf * CFrame.new(0, 0.15, 0), Color3.fromRGB(50, 45, 60), Enum.Material.Metal)
+	part(parent, Vector3.new(0.35, 7, 0.35), cf * CFrame.new(0, 3.6, 0), Color3.fromRGB(50, 45, 60), Enum.Material.Metal)
+	local bulb = part(parent, Vector3.new(1.8, 1.8, 1.8), cf * CFrame.new(0, 7.6, 0), color, Enum.Material.Neon, {
+		Shape = Enum.PartType.Ball,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 22
+	light.Brightness = 1.2
+	light.Parent = bulb
+end
+
+local function decoratePlot(plot)
+	local model = plot.model
+	local cf = plot.cf
+	local accent = model:GetAttribute("Accent") or Color3.fromRGB(255, 190, 220)
+
+	-- Path and welcome mat outside the door
+	part(model, Vector3.new(14, 0.3, 8), cf * CFrame.new(0, -0.05, -34), Color3.fromRGB(226, 212, 190), Enum.Material.Pavement)
+	part(model, Vector3.new(8, 0.12, 3), cf * CFrame.new(0, 0.15, -32), Color3.fromRGB(150, 90, 60), Enum.Material.Fabric)
+
+	-- Glowing door frame
+	for _, x in { -7.25, 7.25 } do
+		part(model, Vector3.new(0.5, 10, 0.5), cf * CFrame.new(x, 5, -30.25), accent, Enum.Material.Neon)
+	end
+
+	-- Rug in the entryway
+	part(model, Vector3.new(15, 0.08, 11), cf * CFrame.new(0, 0.04, -19), Color3.fromRGB(250, 245, 235), Enum.Material.Fabric)
+	part(model, Vector3.new(13.6, 0.1, 9.6), cf * CFrame.new(0, 0.06, -19), accent:Lerp(Color3.new(0, 0, 0), 0.35), Enum.Material.Fabric)
+
+	-- Plants and lamps
+	plant(model, cf * CFrame.new(-24.5, 0, -26.5))
+	plant(model, cf * CFrame.new(24.5, 0, -27))
+	plant(model, cf * CFrame.new(-24.5, 0, 26.5))
+	plant(model, cf * CFrame.new(24.5, 0, 26.5))
+	floorLamp(model, cf * CFrame.new(-10, 0, 26), Color3.fromRGB(255, 215, 160))
+	floorLamp(model, cf * CFrame.new(10, 0, 26), Color3.fromRGB(255, 215, 160))
+end
+
+function Decor.apply(plots)
+	setupLighting()
+	setupTerrain()
+
+	local map = workspace:FindFirstChild("Map") or workspace
+	titleSign(map)
+	for _, side in { -1, 1 } do
+		for z = -150, 150, 30 do
+			if z ~= 0 then
+				lampPost(map, Vector3.new(side * 23, 0.2, z))
+			end
+		end
+	end
+	gardens(map)
+
+	for _, plot in plots do
+		decoratePlot(plot)
+	end
+end
+
+return Decor
+]=])
 make("ModuleScript", "Events", server, [=[
 --[[
 	Server-wide "weather" events that boost mutations, luck or prices for a
@@ -1157,6 +1415,46 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 		top = math.max(top, pd.pos.Y + pd.size.Y / 2)
 	end
 
+	-- Glowing rarity ring under the item, plus a light for Rare and above
+	local rarityIndex = Config.rarityIndex(def.rarity)
+	local rarityColor = if def.rarity == "Secret" then Color3.new(1, 1, 1) else Config.Rarities[def.rarity].color
+	local ring = Instance.new("Part")
+	ring.Name = "RarityRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.12, 7.4, 7.4)
+	ring.CFrame = CFrame.new(0, 0.06, 0) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Color = rarityColor
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = if rarityIndex >= 3 then 0.25 else 0.6
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.Parent = model
+
+	if rarityIndex >= 3 then
+		local light = Instance.new("PointLight")
+		light.Color = rarityColor
+		light.Range = 6 + rarityIndex * 2
+		light.Brightness = 0.6 + rarityIndex * 0.25
+		light.Shadows = false
+		light.Parent = root
+	end
+	if rarityIndex >= 5 then
+		local aura = Instance.new("ParticleEmitter")
+		aura.Color = ColorSequence.new(rarityColor)
+		aura.LightEmission = 1
+		aura.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+		aura.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		aura.Lifetime = NumberRange.new(1.2, 2)
+		aura.Speed = NumberRange.new(1.5, 3)
+		aura.SpreadAngle = Vector2.new(30, 30)
+		aura.EmissionDirection = Enum.NormalId.Top
+		aura.Rate = 6 + (rarityIndex - 5) * 6
+		aura.Parent = root
+		model:SetAttribute("Showcase", true) -- clients slowly spin these
+	end
+
 	if mut == "Rainbow" then
 		CollectionService:AddTag(model, "RainbowItem")
 	end
@@ -1230,6 +1528,7 @@ local Plots = require(script.Parent.Plots)
 local Events = require(script.Parent.Events)
 local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
+local Decor = require(script.Parent.Decor)
 
 local RED = Color3.fromRGB(255, 90, 90)
 local GREEN = Color3.fromRGB(110, 255, 130)
@@ -1248,6 +1547,10 @@ local homeRemote = Instance.new("RemoteEvent")
 homeRemote.Name = "GoHome"
 homeRemote.Parent = remotes
 
+local fxRemote = Instance.new("RemoteEvent")
+fxRemote.Name = "Fx"
+fxRemote.Parent = remotes
+
 local rebirthRemote = Instance.new("RemoteFunction")
 rebirthRemote.Name = "Rebirth"
 rebirthRemote.Parent = remotes
@@ -1264,12 +1567,20 @@ local function notify(target: Player?, text: string, color: Color3?)
 	end
 end
 
+-- Sounds, floating numbers and particles for one player.
+local function fx(target: Player, kind: string, a: any, b: any)
+	if target and target.Parent then
+		fxRemote:FireClient(target, kind, a, b)
+	end
+end
+
 -- World ---------------------------------------------------------------------------
 
 local plots = World.build()
-Plots.init(plots, notify)
+Decor.apply(plots)
+Plots.init(plots, notify, fx)
 Events.start(notify)
-Combat.init(notify)
+Combat.init(notify, fx)
 
 local function onBuy(player: Player, entry): boolean
 	local data = Data.get(player)
@@ -1421,6 +1732,7 @@ rebirthRemote.OnServerInvoke = function(player: Player)
 	data.cash = Config.START_CASH
 	Plots.clearItems(player)
 	Data.refresh(player)
+	fx(player, "rebirth", nil, nil)
 
 	local mult = Config.multiplier(data.rebirths)
 	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income.", GOLD)
@@ -1472,6 +1784,7 @@ local owners: { [Player]: any } = {} -- player -> base state
 local carries: { [Player]: any } = {} -- thief -> carried item
 local fullWarned: { [Player]: number } = {}
 local notify: (Player?, string, Color3?) -> () = function() end
+local fx: (Player, string, any, any) -> () = function() end
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -1585,6 +1898,7 @@ function Plots.addItem(player: Player, itemId: string, mut: string): boolean
 		return false
 	end
 	setSlot(ps, index, itemId, mut)
+	fx(player, "buy", ps.plot.slots[index].pad.Position, Config.Items[itemId].rarity)
 	return true
 end
 
@@ -1706,6 +2020,7 @@ function Plots.trySell(player: Player, ps, index: number, model: Model)
 	local label = Config.itemLabel(slot.itemId, slot.mut)
 	clearSlot(ps, index)
 	Data.addCash(player, value)
+	fx(player, "cash", value, ps.plot.slots[index].pad.Position)
 	notify(player, "Sold " .. label .. " for " .. Config.money(value), GOLD)
 end
 
@@ -1790,6 +2105,7 @@ function Plots.trySteal(thief: Player, ps, index: number, model: Model)
 	thief:SetAttribute("Carrying", label)
 	setWalkSpeed(thief, Config.CARRY_WALKSPEED)
 
+	fx(ps.player, "alarm", nil, nil)
 	notify(ps.player, "⚠ " .. thief.DisplayName .. " is stealing your " .. label .. "! Bonk them!", RED)
 	notify(thief, "Got it! Run back to your base!", GREEN)
 end
@@ -1841,6 +2157,7 @@ local function deliver(thief: Player, carry)
 	end
 
 	setSlot(tps, index, carry.itemId, carry.mut)
+	fx(thief, "buy", tps.plot.slots[index].pad.Position, Config.Items[carry.itemId].rarity)
 	local label = Config.itemLabel(carry.itemId, carry.mut)
 	notify(nil, "🦹 " .. thief.DisplayName .. " stole a " .. label .. " from " .. carry.victim.DisplayName .. "!", GOLD)
 end
@@ -1872,6 +2189,7 @@ local function collect(ps, index: number)
 	local amount = math.floor(slot.stored)
 	slot.stored -= amount
 	Data.addCash(ps.player, amount)
+	fx(ps.player, "cash", amount, ps.plot.slots[index].collect.Position)
 	ps.plot.slots[index].label.Text = Config.money(slot.stored)
 end
 
@@ -1914,9 +2232,10 @@ local function updateLocksAndHeists()
 	end
 end
 
-function Plots.init(plots, notifyFn)
+function Plots.init(plots, notifyFn, fxFn)
 	plotList = plots
 	notify = notifyFn
+	fx = fxFn
 
 	for _, plot in plotList do
 		for index, slotParts in plot.slots do
@@ -2039,6 +2358,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 	local model = Instance.new("Model")
 	model.Name = "Plot" .. id
 	model:SetAttribute("Locked", false)
+	model:SetAttribute("Accent", color)
 
 	local wallColor = color
 	local trim = color:Lerp(Color3.new(1, 1, 1), 0.5)
@@ -2046,9 +2366,27 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 	part(model, Vector3.new(PLOT_HALF_X * 2, 1, PLOT_HALF_Z * 2), cf * CFrame.new(0, -0.5, 0), Color3.fromRGB(225, 200, 170), Enum.Material.WoodPlanks)
 
 	-- Walls (front wall has a 14-stud doorway facing the conveyor)
-	part(model, Vector3.new(56, 10, 1), cf * CFrame.new(0, 5, 29.5), wallColor)
-	part(model, Vector3.new(1, 10, 60), cf * CFrame.new(-27.5, 5, 0), wallColor)
-	part(model, Vector3.new(1, 10, 60), cf * CFrame.new(27.5, 5, 0), wallColor)
+	-- Back and side walls have a band of windows between y = 4 and y = 8.
+	local glass = Color3.fromRGB(190, 225, 255)
+	local function windowWall(length: number, alongX: boolean, offset: number, pillars: { number }, pillarWidth: number, windows: { number }, windowWidth: number)
+		local function place(size: Vector3, along: number, y: number, c: Color3, mat: Enum.Material?, props: { [string]: any }?)
+			local pos = if alongX then Vector3.new(along, y, offset) else Vector3.new(offset, y, along)
+			local sz = if alongX then size else Vector3.new(size.Z, size.Y, size.X)
+			return part(model, sz, cf * CFrame.new(pos), c, mat, props)
+		end
+		place(Vector3.new(length, 4, 1), 0, 2, wallColor)
+		place(Vector3.new(length, 2, 1), 0, 9, wallColor)
+		for _, at in pillars do
+			place(Vector3.new(pillarWidth, 4, 1), at, 6, wallColor)
+		end
+		for _, at in windows do
+			place(Vector3.new(windowWidth, 4, 0.3), at, 6, glass, Enum.Material.Glass, { Transparency = 0.55 })
+			place(Vector3.new(windowWidth, 0.3, 1.6), at, 4.1, trim)
+		end
+	end
+	windowWall(56, true, 29.5, { -25.5, -8.5, 8.5, 25.5 }, 5, { -17, 0, 17 }, 12)
+	windowWall(60, false, -27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
+	windowWall(60, false, 27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
 	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(-17.5, 5, -29.5), wallColor)
 	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(17.5, 5, -29.5), wallColor)
 	-- Trim along the top of the walls
@@ -2076,6 +2414,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 	for r, z in rows do
 		for c, x in xs do
 			local index = (r - 1) * #xs + c
+			part(model, Vector3.new(8.8, 0.3, 8.8), cf * CFrame.new(x, 0.15, z), color:Lerp(Color3.new(0, 0, 0), 0.25))
 			local pad = part(model, Vector3.new(8, 0.4, 8), cf * CFrame.new(x, 0.2, z), Color3.fromRGB(250, 245, 235), Enum.Material.Marble, {
 				Name = "Slot" .. index,
 			})
@@ -2115,6 +2454,9 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 	}
 end
 
+World.part = part
+World.surfaceText = surfaceText
+
 function World.isInside(plot, position: Vector3): boolean
 	local lp = plot.cf:PointToObjectSpace(position)
 	return math.abs(lp.X) <= PLOT_HALF_X and math.abs(lp.Z) <= PLOT_HALF_Z and lp.Y > -5 and lp.Y < 25
@@ -2141,8 +2483,8 @@ function World.build()
 	map.Parent = workspace
 
 	-- Ground and walkway
-	part(map, Vector3.new(420, 1, 420), CFrame.new(0, -0.5, 0), Color3.fromRGB(110, 190, 90), Enum.Material.Grass)
-	part(map, Vector3.new(50, 0.2, 360), CFrame.new(0, 0.1, 0), Color3.fromRGB(235, 225, 205), Enum.Material.Concrete)
+	-- (Grass is real terrain, created in Decor.luau.)
+	part(map, Vector3.new(50, 0.2, 360), CFrame.new(0, 0.1, 0), Color3.fromRGB(226, 212, 190), Enum.Material.Pavement)
 
 	-- Conveyor
 	local beltLength = World.BELT_END_Z - World.BELT_START_Z + 10
@@ -2198,12 +2540,6 @@ function World.build()
 			plots[id] = buildPlot(plotsFolder, id, cf, PLOT_COLORS[id])
 		end
 	end
-
-	local lighting = game:GetService("Lighting")
-	lighting.ClockTime = 14
-	lighting.Brightness = 2.5
-	lighting.Ambient = Color3.fromRGB(110, 110, 120)
-	lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
 
 	return plots
 end
@@ -2276,6 +2612,10 @@ local function button(parent: Instance, text: string, color: Color3, props: { [s
 	end
 	corner(b)
 	stroke(b)
+	local shine = Instance.new("UIGradient")
+	shine.Rotation = 90
+	shine.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(185, 185, 185))
+	shine.Parent = b
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 6)
 	pad.PaddingBottom = UDim.new(0, 6)
@@ -2304,6 +2644,12 @@ cashFrame.BackgroundTransparency = 0.15
 cashFrame.Parent = gui
 corner(cashFrame, 16)
 stroke(cashFrame, Color3.fromRGB(255, 210, 80), 3)
+local cashGradient = Instance.new("UIGradient")
+cashGradient.Rotation = 90
+cashGradient.Color = ColorSequence.new(Color3.fromRGB(80, 60, 130), Color3.fromRGB(30, 22, 50))
+cashGradient.Parent = cashFrame
+local cashScale = Instance.new("UIScale")
+cashScale.Parent = cashFrame
 
 local cashLabel = label(cashFrame, {
 	Size = UDim2.new(1, -16, 0.62, 0),
@@ -2499,8 +2845,15 @@ end)
 
 -- Stat updates ----------------------------------------------------------------------------------
 
+local lastCash = player:GetAttribute("Cash") or 0
 local function refreshStats()
-	cashLabel.Text = Config.money(player:GetAttribute("Cash") or 0)
+	local cash = player:GetAttribute("Cash") or 0
+	cashLabel.Text = "💰 " .. Config.money(cash)
+	if cash > lastCash then
+		cashScale.Scale = 1.12
+		TweenService:Create(cashScale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end
+	lastCash = cash
 	local mult = player:GetAttribute("Multiplier") or 1
 	local rate = Config.money(player:GetAttribute("IncomeRate") or 0) .. "/s"
 	rateLabel.Text = if mult > 1 then ("+%s  (x%s)"):format(rate, tostring(mult)) else "+" .. rate
@@ -2646,5 +2999,217 @@ RunService.RenderStepped:Connect(function(dt)
 		eventFrame.Visible = false
 	end
 end)
+
+-- Sounds & effects ---------------------------------------------------------------------------------
+
+local Debris = game:GetService("Debris")
+local SoundService = game:GetService("SoundService")
+
+local SOUNDS = {
+	cash = { id = "rbxasset://sounds/electronicpingshort.wav", speed = 1.5, volume = 0.35 },
+	buy = { id = "rbxasset://sounds/electronicpingshort.wav", speed = 1.1, volume = 0.6 },
+	alarm = { id = "rbxasset://sounds/electronicpingshort.wav", speed = 0.55, volume = 0.9 },
+	rebirth = { id = "rbxasset://sounds/electronicpingshort.wav", speed = 0.8, volume = 0.8 },
+	bonk = { id = "rbxasset://sounds/swordslash.wav", speed = 1, volume = 0.8 },
+}
+
+local function playSound(name: string)
+	local info = SOUNDS[name]
+	if not info then
+		return
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = info.id
+	sound.PlaybackSpeed = info.speed
+	sound.Volume = info.volume
+	sound.Parent = SoundService
+	sound:Play()
+	Debris:AddItem(sound, 3)
+end
+
+local fxFolder = Instance.new("Folder")
+fxFolder.Name = "LocalFx"
+fxFolder.Parent = workspace
+
+local function anchorAt(position: Vector3): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
+	p.Size = Vector3.new(0.2, 0.2, 0.2)
+	p.Position = position
+	p.Parent = fxFolder
+	return p
+end
+
+local function floatingText(position: Vector3, text: string, color: Color3)
+	local anchor = anchorAt(position + Vector3.new(0, 3, 0))
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(160, 44)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.Parent = anchor
+	local l = label(bb, {
+		Size = UDim2.fromScale(1, 1),
+		Text = text,
+		TextColor3 = color,
+	})
+	local info = TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(anchor, info, { Position = anchor.Position + Vector3.new(0, 5, 0) }):Play()
+	TweenService:Create(l, info, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	Debris:AddItem(anchor, 1.2)
+end
+
+local function burst(position: Vector3, color: Color3, count: number)
+	local anchor = anchorAt(position + Vector3.new(0, 1, 0))
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
+	emitter.LightEmission = 0.8
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Lifetime = NumberRange.new(0.6, 1.2)
+	emitter.Speed = NumberRange.new(10, 22)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0, -30, 0)
+	emitter.Rate = 0
+	emitter.Parent = anchor
+	emitter:Emit(count)
+	Debris:AddItem(anchor, 2)
+end
+
+local flash = Instance.new("Frame")
+flash.Size = UDim2.fromScale(1, 1)
+flash.BackgroundColor3 = Color3.fromRGB(255, 30, 60)
+flash.BackgroundTransparency = 1
+flash.ZIndex = 0
+flash.Parent = gui
+
+local function screenFlash(times: number)
+	task.spawn(function()
+		for _ = 1, times do
+			flash.BackgroundTransparency = 0.6
+			TweenService:Create(flash, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
+			task.wait(0.35)
+		end
+	end)
+end
+
+local function cameraShake()
+	local camera = workspace.CurrentCamera
+	task.spawn(function()
+		for _ = 1, 6 do
+			camera.CFrame *= CFrame.Angles(math.rad(math.random(-10, 10) / 10), math.rad(math.random(-10, 10) / 10), 0)
+			RunService.RenderStepped:Wait()
+		end
+	end)
+end
+
+Remotes:WaitForChild("Fx").OnClientEvent:Connect(function(kind: string, a: any, b: any)
+	if kind == "cash" then
+		playSound("cash")
+		if typeof(a) == "number" and typeof(b) == "Vector3" then
+			floatingText(b, "+" .. Config.money(a), Color3.fromRGB(120, 255, 140))
+		end
+	elseif kind == "buy" then
+		playSound("buy")
+		if typeof(a) == "Vector3" then
+			local rarity = Config.Rarities[b or "Common"] or Config.Rarities.Common
+			local color = if b == "Secret" then Color3.new(1, 1, 1) else rarity.color
+			burst(a, color, 25 + Config.rarityIndex(b or "Common") * 10)
+		end
+	elseif kind == "bonk" then
+		playSound("bonk")
+		cameraShake()
+		if typeof(a) == "Vector3" then
+			burst(a, Color3.fromRGB(255, 230, 90), 18)
+			floatingText(a, "BONK!", Color3.fromRGB(255, 230, 90))
+		end
+	elseif kind == "alarm" then
+		screenFlash(3)
+		task.spawn(function()
+			for _ = 1, 3 do
+				playSound("alarm")
+				task.wait(0.35)
+			end
+		end)
+	elseif kind == "rebirth" then
+		playSound("rebirth")
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			burst((root :: BasePart).Position, Color3.fromRGB(255, 180, 60), 80)
+		end
+	end
+end)
+
+-- Moving arrows on the conveyor (local only, so it's smooth and costs no network) ----------------
+
+do
+	local BELT_START, BELT_END, BELT_Y, SPACING = -168, 168, 1.02, 10
+	local arrows = {}
+	local colors = { Color3.fromRGB(255, 90, 210), Color3.fromRGB(90, 220, 255) }
+	local count = math.floor((BELT_END - BELT_START) / SPACING)
+	for i = 0, count - 1 do
+		local parts = {}
+		for _, s in { -1, 1 } do
+			local arm = Instance.new("Part")
+			arm.Anchored = true
+			arm.CanCollide = false
+			arm.CanQuery = false
+			arm.CanTouch = false
+			arm.Material = Enum.Material.Neon
+			arm.Color = colors[i % 2 + 1]
+			arm.Transparency = 0.3
+			arm.Size = Vector3.new(0.7, 0.04, 5.6)
+			arm.Parent = fxFolder
+			local mid = Vector3.new(s * 2.4, 0, -1.4)
+			local offset = CFrame.lookAt(mid, Vector3.new(s * 4.8, 0, -2.8))
+			table.insert(parts, { part = arm, offset = offset })
+		end
+		table.insert(arrows, { z = BELT_START + i * SPACING, parts = parts })
+	end
+	RunService.RenderStepped:Connect(function(dt)
+		for _, arrow in arrows do
+			arrow.z += Config.BELT_SPEED * dt
+			if arrow.z > BELT_END then
+				arrow.z -= count * SPACING
+			end
+			local base = CFrame.new(0, BELT_Y, arrow.z)
+			for _, p in arrow.parts do
+				p.part.CFrame = base * p.offset
+			end
+		end
+	end)
+end
+
+-- Legendary+ furniture slowly spins on its pedestal ----------------------------------------------
+
+do
+	local showcase: { [Model]: CFrame } = {}
+	local function track(inst: Instance)
+		if inst:IsA("Model") and inst:GetAttribute("Showcase") then
+			-- Wait a moment so all of the model's parts have arrived.
+			task.delay(0.2, function()
+				if inst.Parent and inst.PrimaryPart then
+					showcase[inst] = inst:GetPivot()
+				end
+			end)
+		end
+	end
+	plotsFolder.DescendantAdded:Connect(track)
+	for _, d in plotsFolder:GetDescendants() do
+		track(d)
+	end
+	RunService.RenderStepped:Connect(function()
+		local angle = os.clock() * 0.8
+		for model, base in showcase do
+			if model.Parent then
+				model:PivotTo(base * CFrame.Angles(0, angle, 0))
+			else
+				showcase[model] = nil
+			end
+		end
+	end)
+end
 ]=])
 print("Furniture Heist installed! Press Play to try it.")

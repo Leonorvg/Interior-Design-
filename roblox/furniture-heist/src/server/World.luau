@@ -86,6 +86,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 	local model = Instance.new("Model")
 	model.Name = "Plot" .. id
 	model:SetAttribute("Locked", false)
+	model:SetAttribute("Accent", color)
 
 	local wallColor = color
 	local trim = color:Lerp(Color3.new(1, 1, 1), 0.5)
@@ -93,9 +94,27 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 	part(model, Vector3.new(PLOT_HALF_X * 2, 1, PLOT_HALF_Z * 2), cf * CFrame.new(0, -0.5, 0), Color3.fromRGB(225, 200, 170), Enum.Material.WoodPlanks)
 
 	-- Walls (front wall has a 14-stud doorway facing the conveyor)
-	part(model, Vector3.new(56, 10, 1), cf * CFrame.new(0, 5, 29.5), wallColor)
-	part(model, Vector3.new(1, 10, 60), cf * CFrame.new(-27.5, 5, 0), wallColor)
-	part(model, Vector3.new(1, 10, 60), cf * CFrame.new(27.5, 5, 0), wallColor)
+	-- Back and side walls have a band of windows between y = 4 and y = 8.
+	local glass = Color3.fromRGB(190, 225, 255)
+	local function windowWall(length: number, alongX: boolean, offset: number, pillars: { number }, pillarWidth: number, windows: { number }, windowWidth: number)
+		local function place(size: Vector3, along: number, y: number, c: Color3, mat: Enum.Material?, props: { [string]: any }?)
+			local pos = if alongX then Vector3.new(along, y, offset) else Vector3.new(offset, y, along)
+			local sz = if alongX then size else Vector3.new(size.Z, size.Y, size.X)
+			return part(model, sz, cf * CFrame.new(pos), c, mat, props)
+		end
+		place(Vector3.new(length, 4, 1), 0, 2, wallColor)
+		place(Vector3.new(length, 2, 1), 0, 9, wallColor)
+		for _, at in pillars do
+			place(Vector3.new(pillarWidth, 4, 1), at, 6, wallColor)
+		end
+		for _, at in windows do
+			place(Vector3.new(windowWidth, 4, 0.3), at, 6, glass, Enum.Material.Glass, { Transparency = 0.55 })
+			place(Vector3.new(windowWidth, 0.3, 1.6), at, 4.1, trim)
+		end
+	end
+	windowWall(56, true, 29.5, { -25.5, -8.5, 8.5, 25.5 }, 5, { -17, 0, 17 }, 12)
+	windowWall(60, false, -27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
+	windowWall(60, false, 27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
 	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(-17.5, 5, -29.5), wallColor)
 	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(17.5, 5, -29.5), wallColor)
 	-- Trim along the top of the walls
@@ -123,6 +142,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 	for r, z in rows do
 		for c, x in xs do
 			local index = (r - 1) * #xs + c
+			part(model, Vector3.new(8.8, 0.3, 8.8), cf * CFrame.new(x, 0.15, z), color:Lerp(Color3.new(0, 0, 0), 0.25))
 			local pad = part(model, Vector3.new(8, 0.4, 8), cf * CFrame.new(x, 0.2, z), Color3.fromRGB(250, 245, 235), Enum.Material.Marble, {
 				Name = "Slot" .. index,
 			})
@@ -162,6 +182,9 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 	}
 end
 
+World.part = part
+World.surfaceText = surfaceText
+
 function World.isInside(plot, position: Vector3): boolean
 	local lp = plot.cf:PointToObjectSpace(position)
 	return math.abs(lp.X) <= PLOT_HALF_X and math.abs(lp.Z) <= PLOT_HALF_Z and lp.Y > -5 and lp.Y < 25
@@ -188,8 +211,8 @@ function World.build()
 	map.Parent = workspace
 
 	-- Ground and walkway
-	part(map, Vector3.new(420, 1, 420), CFrame.new(0, -0.5, 0), Color3.fromRGB(110, 190, 90), Enum.Material.Grass)
-	part(map, Vector3.new(50, 0.2, 360), CFrame.new(0, 0.1, 0), Color3.fromRGB(235, 225, 205), Enum.Material.Concrete)
+	-- (Grass is real terrain, created in Decor.luau.)
+	part(map, Vector3.new(50, 0.2, 360), CFrame.new(0, 0.1, 0), Color3.fromRGB(226, 212, 190), Enum.Material.Pavement)
 
 	-- Conveyor
 	local beltLength = World.BELT_END_Z - World.BELT_START_Z + 10
@@ -245,12 +268,6 @@ function World.build()
 			plots[id] = buildPlot(plotsFolder, id, cf, PLOT_COLORS[id])
 		end
 	end
-
-	local lighting = game:GetService("Lighting")
-	lighting.ClockTime = 14
-	lighting.Brightness = 2.5
-	lighting.Ambient = Color3.fromRGB(110, 110, 120)
-	lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
 
 	return plots
 end

@@ -47,6 +47,8 @@ local function make(class, name, parent, source)
 	s.Source = source
 	s.Parent = parent
 end
+pcall(function() workspace.StreamingEnabled = false end)
+pcall(function() game:GetService("Lighting").Technology = Enum.Technology.Future end)
 local shared = folder("Shared", game:GetService("ReplicatedStorage"))
 local server = folder("Server", game:GetService("ServerScriptService"))
 local client = folder("Client", game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts"))

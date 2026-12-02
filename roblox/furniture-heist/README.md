@@ -65,7 +65,8 @@ ServerScriptService
    ├─ Events      (ModuleScript)  ← src/server/Events.luau
    ├─ Combat      (ModuleScript)  ← src/server/Combat.luau
    ├─ Data        (ModuleScript)  ← src/server/Data.luau
-   └─ ItemBuilder (ModuleScript)  ← src/server/ItemBuilder.luau
+   ├─ ItemBuilder (ModuleScript)  ← src/server/ItemBuilder.luau
+   └─ Decor       (ModuleScript)  ← src/server/Decor.luau
 StarterPlayer
 └─ StarterPlayerScripts
    └─ Main (LocalScript)          ← src/client/Main.client.luau

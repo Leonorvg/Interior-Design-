@@ -14,6 +14,7 @@ local Plots = require(script.Parent.Plots)
 local Events = require(script.Parent.Events)
 local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
+local Decor = require(script.Parent.Decor)
 
 local RED = Color3.fromRGB(255, 90, 90)
 local GREEN = Color3.fromRGB(110, 255, 130)
@@ -32,6 +33,10 @@ local homeRemote = Instance.new("RemoteEvent")
 homeRemote.Name = "GoHome"
 homeRemote.Parent = remotes
 
+local fxRemote = Instance.new("RemoteEvent")
+fxRemote.Name = "Fx"
+fxRemote.Parent = remotes
+
 local rebirthRemote = Instance.new("RemoteFunction")
 rebirthRemote.Name = "Rebirth"
 rebirthRemote.Parent = remotes
@@ -48,12 +53,20 @@ local function notify(target: Player?, text: string, color: Color3?)
 	end
 end
 
+-- Sounds, floating numbers and particles for one player.
+local function fx(target: Player, kind: string, a: any, b: any)
+	if target and target.Parent then
+		fxRemote:FireClient(target, kind, a, b)
+	end
+end
+
 -- World ---------------------------------------------------------------------------
 
 local plots = World.build()
-Plots.init(plots, notify)
+Decor.apply(plots)
+Plots.init(plots, notify, fx)
 Events.start(notify)
-Combat.init(notify)
+Combat.init(notify, fx)
 
 local function onBuy(player: Player, entry): boolean
 	local data = Data.get(player)
@@ -205,6 +218,7 @@ rebirthRemote.OnServerInvoke = function(player: Player)
 	data.cash = Config.START_CASH
 	Plots.clearItems(player)
 	Data.refresh(player)
+	fx(player, "rebirth", nil, nil)
 
 	local mult = Config.multiplier(data.rebirths)
 	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income.", GOLD)

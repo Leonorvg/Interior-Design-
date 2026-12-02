@@ -63,6 +63,10 @@ local function button(parent: Instance, text: string, color: Color3, props: { [s
 	end
 	corner(b)
 	stroke(b)
+	local shine = Instance.new("UIGradient")
+	shine.Rotation = 90
+	shine.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(185, 185, 185))
+	shine.Parent = b
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 6)
 	pad.PaddingBottom = UDim.new(0, 6)
@@ -91,6 +95,12 @@ cashFrame.BackgroundTransparency = 0.15
 cashFrame.Parent = gui
 corner(cashFrame, 16)
 stroke(cashFrame, Color3.fromRGB(255, 210, 80), 3)
+local cashGradient = Instance.new("UIGradient")
+cashGradient.Rotation = 90
+cashGradient.Color = ColorSequence.new(Color3.fromRGB(80, 60, 130), Color3.fromRGB(30, 22, 50))
+cashGradient.Parent = cashFrame
+local cashScale = Instance.new("UIScale")
+cashScale.Parent = cashFrame
 
 local cashLabel = label(cashFrame, {
 	Size = UDim2.new(1, -16, 0.62, 0),
@@ -286,8 +296,15 @@ end)
 
 -- Stat updates ----------------------------------------------------------------------------------
 
+local lastCash = player:GetAttribute("Cash") or 0
 local function refreshStats()
-	cashLabel.Text = Config.money(player:GetAttribute("Cash") or 0)
+	local cash = player:GetAttribute("Cash") or 0
+	cashLabel.Text = "💰 " .. Config.money(cash)
+	if cash > lastCash then
+		cashScale.Scale = 1.12
+		TweenService:Create(cashScale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end
+	lastCash = cash
 	local mult = player:GetAttribute("Multiplier") or 1
 	local rate = Config.money(player:GetAttribute("IncomeRate") or 0) .. "/s"
 	rateLabel.Text = if mult > 1 then ("+%s  (x%s)"):format(rate, tostring(mult)) else "+" .. rate
@@ -433,3 +450,215 @@ RunService.RenderStepped:Connect(function(dt)
 		eventFrame.Visible = false
 	end
 end)
+
+-- Sounds & effects ---------------------------------------------------------------------------------
+
+local Debris = game:GetService("Debris")
+local SoundService = game:GetService("SoundService")
+
+local SOUNDS = {
+	cash = { id = "rbxasset://sounds/electronicpingshort.wav", speed = 1.5, volume = 0.35 },
+	buy = { id = "rbxasset://sounds/electronicpingshort.wav", speed = 1.1, volume = 0.6 },
+	alarm = { id = "rbxasset://sounds/electronicpingshort.wav", speed = 0.55, volume = 0.9 },
+	rebirth = { id = "rbxasset://sounds/electronicpingshort.wav", speed = 0.8, volume = 0.8 },
+	bonk = { id = "rbxasset://sounds/swordslash.wav", speed = 1, volume = 0.8 },
+}
+
+local function playSound(name: string)
+	local info = SOUNDS[name]
+	if not info then
+		return
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = info.id
+	sound.PlaybackSpeed = info.speed
+	sound.Volume = info.volume
+	sound.Parent = SoundService
+	sound:Play()
+	Debris:AddItem(sound, 3)
+end
+
+local fxFolder = Instance.new("Folder")
+fxFolder.Name = "LocalFx"
+fxFolder.Parent = workspace
+
+local function anchorAt(position: Vector3): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
+	p.Size = Vector3.new(0.2, 0.2, 0.2)
+	p.Position = position
+	p.Parent = fxFolder
+	return p
+end
+
+local function floatingText(position: Vector3, text: string, color: Color3)
+	local anchor = anchorAt(position + Vector3.new(0, 3, 0))
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(160, 44)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.Parent = anchor
+	local l = label(bb, {
+		Size = UDim2.fromScale(1, 1),
+		Text = text,
+		TextColor3 = color,
+	})
+	local info = TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(anchor, info, { Position = anchor.Position + Vector3.new(0, 5, 0) }):Play()
+	TweenService:Create(l, info, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	Debris:AddItem(anchor, 1.2)
+end
+
+local function burst(position: Vector3, color: Color3, count: number)
+	local anchor = anchorAt(position + Vector3.new(0, 1, 0))
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
+	emitter.LightEmission = 0.8
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Lifetime = NumberRange.new(0.6, 1.2)
+	emitter.Speed = NumberRange.new(10, 22)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0, -30, 0)
+	emitter.Rate = 0
+	emitter.Parent = anchor
+	emitter:Emit(count)
+	Debris:AddItem(anchor, 2)
+end
+
+local flash = Instance.new("Frame")
+flash.Size = UDim2.fromScale(1, 1)
+flash.BackgroundColor3 = Color3.fromRGB(255, 30, 60)
+flash.BackgroundTransparency = 1
+flash.ZIndex = 0
+flash.Parent = gui
+
+local function screenFlash(times: number)
+	task.spawn(function()
+		for _ = 1, times do
+			flash.BackgroundTransparency = 0.6
+			TweenService:Create(flash, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
+			task.wait(0.35)
+		end
+	end)
+end
+
+local function cameraShake()
+	local camera = workspace.CurrentCamera
+	task.spawn(function()
+		for _ = 1, 6 do
+			camera.CFrame *= CFrame.Angles(math.rad(math.random(-10, 10) / 10), math.rad(math.random(-10, 10) / 10), 0)
+			RunService.RenderStepped:Wait()
+		end
+	end)
+end
+
+Remotes:WaitForChild("Fx").OnClientEvent:Connect(function(kind: string, a: any, b: any)
+	if kind == "cash" then
+		playSound("cash")
+		if typeof(a) == "number" and typeof(b) == "Vector3" then
+			floatingText(b, "+" .. Config.money(a), Color3.fromRGB(120, 255, 140))
+		end
+	elseif kind == "buy" then
+		playSound("buy")
+		if typeof(a) == "Vector3" then
+			local rarity = Config.Rarities[b or "Common"] or Config.Rarities.Common
+			local color = if b == "Secret" then Color3.new(1, 1, 1) else rarity.color
+			burst(a, color, 25 + Config.rarityIndex(b or "Common") * 10)
+		end
+	elseif kind == "bonk" then
+		playSound("bonk")
+		cameraShake()
+		if typeof(a) == "Vector3" then
+			burst(a, Color3.fromRGB(255, 230, 90), 18)
+			floatingText(a, "BONK!", Color3.fromRGB(255, 230, 90))
+		end
+	elseif kind == "alarm" then
+		screenFlash(3)
+		task.spawn(function()
+			for _ = 1, 3 do
+				playSound("alarm")
+				task.wait(0.35)
+			end
+		end)
+	elseif kind == "rebirth" then
+		playSound("rebirth")
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			burst((root :: BasePart).Position, Color3.fromRGB(255, 180, 60), 80)
+		end
+	end
+end)
+
+-- Moving arrows on the conveyor (local only, so it's smooth and costs no network) ----------------
+
+do
+	local BELT_START, BELT_END, BELT_Y, SPACING = -168, 168, 1.02, 10
+	local arrows = {}
+	local colors = { Color3.fromRGB(255, 90, 210), Color3.fromRGB(90, 220, 255) }
+	local count = math.floor((BELT_END - BELT_START) / SPACING)
+	for i = 0, count - 1 do
+		local parts = {}
+		for _, s in { -1, 1 } do
+			local arm = Instance.new("Part")
+			arm.Anchored = true
+			arm.CanCollide = false
+			arm.CanQuery = false
+			arm.CanTouch = false
+			arm.Material = Enum.Material.Neon
+			arm.Color = colors[i % 2 + 1]
+			arm.Transparency = 0.3
+			arm.Size = Vector3.new(0.7, 0.04, 5.6)
+			arm.Parent = fxFolder
+			local mid = Vector3.new(s * 2.4, 0, -1.4)
+			local offset = CFrame.lookAt(mid, Vector3.new(s * 4.8, 0, -2.8))
+			table.insert(parts, { part = arm, offset = offset })
+		end
+		table.insert(arrows, { z = BELT_START + i * SPACING, parts = parts })
+	end
+	RunService.RenderStepped:Connect(function(dt)
+		for _, arrow in arrows do
+			arrow.z += Config.BELT_SPEED * dt
+			if arrow.z > BELT_END then
+				arrow.z -= count * SPACING
+			end
+			local base = CFrame.new(0, BELT_Y, arrow.z)
+			for _, p in arrow.parts do
+				p.part.CFrame = base * p.offset
+			end
+		end
+	end)
+end
+
+-- Legendary+ furniture slowly spins on its pedestal ----------------------------------------------
+
+do
+	local showcase: { [Model]: CFrame } = {}
+	local function track(inst: Instance)
+		if inst:IsA("Model") and inst:GetAttribute("Showcase") then
+			-- Wait a moment so all of the model's parts have arrived.
+			task.delay(0.2, function()
+				if inst.Parent and inst.PrimaryPart then
+					showcase[inst] = inst:GetPivot()
+				end
+			end)
+		end
+	end
+	plotsFolder.DescendantAdded:Connect(track)
+	for _, d in plotsFolder:GetDescendants() do
+		track(d)
+	end
+	RunService.RenderStepped:Connect(function()
+		local angle = os.clock() * 0.8
+		for model, base in showcase do
+			if model.Parent then
+				model:PivotTo(base * CFrame.Angles(0, angle, 0))
+			else
+				showcase[model] = nil
+			end
+		end
+	end)
+end

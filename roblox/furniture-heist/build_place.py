@@ -33,8 +33,13 @@ def folder_children(path):
             out += item("ModuleScript", fn[:-len(".luau")], source=rel)
     return out
 
+def raw_item(cls, props, children=""):
+    return f'<Item class="{cls}" referent="{nid()}"><Properties>{props}</Properties>{children}</Item>\n'
+
 body = (
-    item("ReplicatedStorage", "ReplicatedStorage", item("Folder", "Shared", folder_children("src/shared")))
+    raw_item("Workspace", '<string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool>')
+    + raw_item("Lighting", '<string name="Name">Lighting</string><token name="Technology">4</token>')
+    +     item("ReplicatedStorage", "ReplicatedStorage", item("Folder", "Shared", folder_children("src/shared")))
     + item("ServerScriptService", "ServerScriptService", item("Folder", "Server", folder_children("src/server")))
     + item("StarterPlayer", "StarterPlayer",
            item("StarterPlayerScripts", "StarterPlayerScripts", item("Folder", "Client", folder_children("src/client"))))

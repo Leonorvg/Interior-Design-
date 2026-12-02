@@ -22,6 +22,7 @@ local owners: { [Player]: any } = {} -- player -> base state
 local carries: { [Player]: any } = {} -- thief -> carried item
 local fullWarned: { [Player]: number } = {}
 local notify: (Player?, string, Color3?) -> () = function() end
+local fx: (Player, string, any, any) -> () = function() end
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -135,6 +136,7 @@ function Plots.addItem(player: Player, itemId: string, mut: string): boolean
 		return false
 	end
 	setSlot(ps, index, itemId, mut)
+	fx(player, "buy", ps.plot.slots[index].pad.Position, Config.Items[itemId].rarity)
 	return true
 end
 
@@ -256,6 +258,7 @@ function Plots.trySell(player: Player, ps, index: number, model: Model)
 	local label = Config.itemLabel(slot.itemId, slot.mut)
 	clearSlot(ps, index)
 	Data.addCash(player, value)
+	fx(player, "cash", value, ps.plot.slots[index].pad.Position)
 	notify(player, "Sold " .. label .. " for " .. Config.money(value), GOLD)
 end
 
@@ -340,6 +343,7 @@ function Plots.trySteal(thief: Player, ps, index: number, model: Model)
 	thief:SetAttribute("Carrying", label)
 	setWalkSpeed(thief, Config.CARRY_WALKSPEED)
 
+	fx(ps.player, "alarm", nil, nil)
 	notify(ps.player, "⚠ " .. thief.DisplayName .. " is stealing your " .. label .. "! Bonk them!", RED)
 	notify(thief, "Got it! Run back to your base!", GREEN)
 end
@@ -391,6 +395,7 @@ local function deliver(thief: Player, carry)
 	end
 
 	setSlot(tps, index, carry.itemId, carry.mut)
+	fx(thief, "buy", tps.plot.slots[index].pad.Position, Config.Items[carry.itemId].rarity)
 	local label = Config.itemLabel(carry.itemId, carry.mut)
 	notify(nil, "🦹 " .. thief.DisplayName .. " stole a " .. label .. " from " .. carry.victim.DisplayName .. "!", GOLD)
 end
@@ -422,6 +427,7 @@ local function collect(ps, index: number)
 	local amount = math.floor(slot.stored)
 	slot.stored -= amount
 	Data.addCash(ps.player, amount)
+	fx(ps.player, "cash", amount, ps.plot.slots[index].collect.Position)
 	ps.plot.slots[index].label.Text = Config.money(slot.stored)
 end
 
@@ -464,9 +470,10 @@ local function updateLocksAndHeists()
 	end
 end
 
-function Plots.init(plots, notifyFn)
+function Plots.init(plots, notifyFn, fxFn)
 	plotList = plots
 	notify = notifyFn
+	fx = fxFn
 
 	for _, plot in plotList do
 		for index, slotParts in plot.slots do
