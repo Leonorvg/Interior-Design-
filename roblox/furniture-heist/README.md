@@ -1,0 +1,98 @@
+# Furniture Heist (Roblox)
+
+**Decorate your room. Steal everyone else's furniture.**
+
+An original Roblox tycoon built around the mechanics trending on Roblox
+right now:
+
+| Trend | How Furniture Heist does it |
+| --- | --- |
+| Conveyor drops + base stealing | Furniture slides down a central conveyor. Buy it, display it in your room, and sneak into other rooms to steal theirs. |
+| Rarities & secrets | Common → Uncommon → Rare → Epic → Legendary → Mythic → **Secret** (Space Pod Bed, Infinity Couch). |
+| Mutations | Gold x2, Diamond x3, Rainbow x5 (animated), Cosmic x10. Mutations multiply both price and income. |
+| Weather / server events | Golden Hour, Disco Night, Meteor Shower, Luck Rush, Clearance Sale. Each one changes the lighting and boosts drops. |
+| Idle income | Every item makes cash each second. Step on the green pad behind it to collect. |
+| Defend your base | Lock pad (45s laser door) and a **Bonk Bat** that makes thieves drop what they're carrying. |
+| Rebirths | Reset for a permanent +50% income multiplier per rebirth. |
+
+Everything, including the map, the 16 furniture models and the UI, is built
+from parts in code. No uploaded assets are needed.
+
+## Setup
+
+### Option A: Rojo (recommended)
+
+1. Install [Rojo](https://rojo.space/docs/v7/getting-started/installation/)
+   and the Rojo Studio plugin.
+2. Run:
+   ```bash
+   cd roblox/furniture-heist
+   rojo serve
+   ```
+3. In Roblox Studio, open a new **Baseplate** place, click **Rojo → Connect**,
+   then press **Play**.
+
+To produce a standalone place file instead:
+`rojo build -o FurnitureHeist.rbxlx`, then open it in Studio.
+
+### Option B: Copy and paste (no tools)
+
+In Studio, recreate this structure, pasting each file's contents:
+
+```
+ReplicatedStorage
+└─ Shared (Folder)
+   ├─ Config  (ModuleScript)  ← src/shared/Config.luau
+   └─ Items   (ModuleScript)  ← src/shared/Items.luau
+ServerScriptService
+└─ Server (Folder)
+   ├─ Main        (Script)        ← src/server/Main.server.luau
+   ├─ World       (ModuleScript)  ← src/server/World.luau
+   ├─ Plots       (ModuleScript)  ← src/server/Plots.luau
+   ├─ Conveyor    (ModuleScript)  ← src/server/Conveyor.luau
+   ├─ Events      (ModuleScript)  ← src/server/Events.luau
+   ├─ Combat      (ModuleScript)  ← src/server/Combat.luau
+   ├─ Data        (ModuleScript)  ← src/server/Data.luau
+   └─ ItemBuilder (ModuleScript)  ← src/server/ItemBuilder.luau
+StarterPlayer
+└─ StarterPlayerScripts
+   └─ Main (LocalScript)          ← src/client/Main.client.luau
+```
+
+### Publishing checklist
+
+- **Game Settings → Security → Enable Studio Access to API Services** if you
+  want saving to work while testing in Studio.
+- **Max players: 8.** There are 8 rooms. Extra players can still buy and
+  steal, but they have no room.
+
+## How to play
+
+1. You spawn in your own room. Walk to the conveyor and press **E** on
+   furniture to buy it. It appears in your room straight away.
+2. Each piece earns cash every second. Step on the **green pad** behind it to
+   collect.
+3. Walk into someone else's room and **hold E** on their furniture to steal
+   it. You're slowed while carrying it. Reach your own room to keep it.
+4. When someone is stealing from you, chase them and hit them with the
+   **Bonk Bat**. The item flies back home.
+5. Step on the **red pad** by your door to lock your room for 45 seconds.
+6. Rebirth (left-side button) once you're rich, for a permanent income boost.
+
+## Studio test commands
+
+Only active inside Roblox Studio. Type these in chat:
+
+| Command | Effect |
+| --- | --- |
+| `!cash 5000000` | Give yourself cash |
+| `!event Meteor Shower` | Start an event (or `!event` for a random one) |
+| `!drop InfinityCouch Cosmic` | Put a specific item/mutation on the conveyor |
+
+Item IDs are the keys in `src/shared/Items.luau`.
+
+## Tuning
+
+All balance numbers, including prices, drop weights, mutation odds, event
+lengths, lock time, rebirth cost and walk speeds, are in
+`src/shared/Config.luau` and `src/shared/Items.luau`.

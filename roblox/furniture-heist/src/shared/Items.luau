@@ -1,0 +1,248 @@
+--[[
+	Furniture catalog. Every item is built from simple parts at runtime, so the
+	game needs no uploaded meshes. Positions are relative to the floor center
+	of the item (y = 0 is the floor). Items face -Z (their "front").
+]]
+
+local C = Color3.fromRGB
+local M = Enum.Material
+local V = Vector3.new
+
+local function P(size: Vector3, pos: Vector3, color: Color3, material: Enum.Material?, extra: { [string]: any }?)
+	local p: { [string]: any } = {
+		size = size,
+		pos = pos,
+		color = color,
+		material = material or M.SmoothPlastic,
+	}
+	if extra then
+		for k, v in extra do
+			p[k] = v
+		end
+	end
+	return p
+end
+
+local BALL = { shape = "Ball" }
+
+local Items = {}
+
+Items.order = {
+	"PlasticChair", "FloorLamp", "BeanBag",
+	"LavaLamp", "Bookshelf", "GamingChair",
+	"NeonSign", "Aquarium",
+	"GrandPiano", "CanopyBed",
+	"Chandelier", "HotTub",
+	"GoldenToilet", "RoyalThrone",
+	"SpacePodBed", "InfinityCouch",
+}
+
+Items.defs = {
+	-- COMMON ---------------------------------------------------------------
+	PlasticChair = {
+		name = "Plastic Chair", rarity = "Common", price = 25, income = 1,
+		parts = {
+			P(V(3, 0.4, 3), V(0, 2, 0), C(240, 240, 240)),
+			P(V(3, 3, 0.4), V(0, 3.7, 1.3), C(240, 240, 240)),
+			P(V(0.3, 2, 0.3), V(-1.2, 1, -1.2), C(215, 215, 215)),
+			P(V(0.3, 2, 0.3), V(1.2, 1, -1.2), C(215, 215, 215)),
+			P(V(0.3, 2, 0.3), V(-1.2, 1, 1.2), C(215, 215, 215)),
+			P(V(0.3, 2, 0.3), V(1.2, 1, 1.2), C(215, 215, 215)),
+		},
+	},
+	FloorLamp = {
+		name = "Floor Lamp", rarity = "Common", price = 60, income = 2,
+		parts = {
+			P(V(2, 0.3, 2), V(0, 0.15, 0), C(60, 60, 70), M.Metal),
+			P(V(0.3, 6, 0.3), V(0, 3.3, 0), C(60, 60, 70), M.Metal),
+			P(V(1, 1, 1), V(0, 6.3, 0), C(255, 230, 140), M.Neon, BALL),
+			P(V(2.4, 1.6, 2.4), V(0, 7, 0), C(250, 235, 210), M.Fabric),
+		},
+	},
+	BeanBag = {
+		name = "Bean Bag", rarity = "Common", price = 120, income = 4,
+		parts = {
+			P(V(4, 4, 4), V(0, 1.8, 0), C(255, 140, 60), M.Fabric, BALL),
+			P(V(2.8, 2.8, 2.8), V(0, 3.3, 1.1), C(255, 150, 70), M.Fabric, BALL),
+		},
+	},
+
+	-- UNCOMMON -------------------------------------------------------------
+	LavaLamp = {
+		name = "Lava Lamp", rarity = "Uncommon", price = 250, income = 7,
+		parts = {
+			P(V(1.6, 1, 1.6), V(0, 0.5, 0), C(190, 190, 200), M.Metal),
+			P(V(1.3, 3.6, 1.3), V(0, 2.8, 0), C(255, 80, 170), M.Glass, { transparency = 0.35 }),
+			P(V(0.8, 0.8, 0.8), V(0, 1.9, 0), C(255, 160, 40), M.Neon, BALL),
+			P(V(0.6, 0.6, 0.6), V(0.1, 3.4, 0), C(255, 160, 40), M.Neon, BALL),
+			P(V(1, 0.6, 1), V(0, 4.9, 0), C(190, 190, 200), M.Metal),
+		},
+	},
+	Bookshelf = {
+		name = "Bookshelf", rarity = "Uncommon", price = 400, income = 10,
+		parts = {
+			P(V(6, 7, 0.3), V(0, 3.5, 1.2), C(120, 80, 50), M.Wood),
+			P(V(0.3, 7, 2), V(-2.85, 3.5, 0.4), C(120, 80, 50), M.Wood),
+			P(V(0.3, 7, 2), V(2.85, 3.5, 0.4), C(120, 80, 50), M.Wood),
+			P(V(5.4, 0.3, 2), V(0, 0.15, 0.4), C(120, 80, 50), M.Wood),
+			P(V(5.4, 0.3, 2), V(0, 2.4, 0.4), C(120, 80, 50), M.Wood),
+			P(V(5.4, 0.3, 2), V(0, 4.7, 0.4), C(120, 80, 50), M.Wood),
+			P(V(5.4, 0.3, 2), V(0, 6.85, 0.4), C(120, 80, 50), M.Wood),
+			P(V(0.5, 1.7, 1.4), V(-2, 1.15, 0.4), C(200, 60, 60)),
+			P(V(0.5, 1.5, 1.4), V(-1.4, 1.05, 0.4), C(60, 120, 200)),
+			P(V(0.5, 1.7, 1.4), V(0.9, 1.15, 0.4), C(80, 170, 90)),
+			P(V(0.5, 1.6, 1.4), V(-0.6, 3.4, 0.4), C(230, 190, 60)),
+			P(V(0.5, 1.7, 1.4), V(1.6, 3.45, 0.4), C(150, 80, 190)),
+			P(V(0.5, 1.5, 1.4), V(-1.8, 5.6, 0.4), C(60, 180, 190)),
+		},
+	},
+	GamingChair = {
+		name = "Gaming Chair", rarity = "Uncommon", price = 750, income = 18,
+		parts = {
+			P(V(3, 0.4, 3), V(0, 0.3, 0), C(30, 30, 35), M.Metal),
+			P(V(0.5, 1.5, 0.5), V(0, 1.2, 0), C(30, 30, 35), M.Metal),
+			P(V(3.2, 0.6, 3.2), V(0, 2.2, 0), C(220, 40, 60)),
+			P(V(3.2, 4.2, 0.6), V(0, 4.6, 1.3), C(220, 40, 60)),
+			P(V(1, 4.2, 0.7), V(0, 4.6, 1.3), C(30, 30, 35)),
+			P(V(0.4, 1, 2.5), V(-1.8, 3, 0.2), C(30, 30, 35)),
+			P(V(0.4, 1, 2.5), V(1.8, 3, 0.2), C(30, 30, 35)),
+		},
+	},
+
+	-- RARE -----------------------------------------------------------------
+	NeonSign = {
+		name = "Neon 'Vibes' Sign", rarity = "Rare", price = 2500, income = 45,
+		parts = {
+			P(V(0.3, 2.5, 0.3), V(-2.5, 1.25, 0), C(40, 40, 50), M.Metal),
+			P(V(0.3, 2.5, 0.3), V(2.5, 1.25, 0), C(40, 40, 50), M.Metal),
+			P(V(6, 3.2, 0.4), V(0, 4, 0), C(25, 20, 40)),
+			P(V(5.2, 0.3, 0.2), V(0, 5.3, -0.3), C(255, 70, 200), M.Neon),
+			P(V(5.2, 0.3, 0.2), V(0, 2.7, -0.3), C(70, 220, 255), M.Neon),
+			P(V(1.4, 1.4, 1.4), V(0, 4, -0.3), C(255, 50, 80), M.Neon, BALL),
+		},
+	},
+	Aquarium = {
+		name = "Aquarium", rarity = "Rare", price = 4000, income = 70,
+		parts = {
+			P(V(6, 2, 3), V(0, 1, 0), C(90, 60, 40), M.Wood),
+			P(V(5.6, 0.3, 2.6), V(0, 2.15, 0), C(230, 210, 150), M.Sand),
+			P(V(6, 3.5, 3), V(0, 3.75, 0), C(180, 230, 255), M.Glass, { transparency = 0.6 }),
+			P(V(5.6, 2.9, 2.6), V(0, 3.6, 0), C(60, 170, 255), M.Glass, { transparency = 0.5 }),
+			P(V(0.7, 0.7, 0.7), V(-1, 3.6, 0), C(255, 130, 30), M.Neon, BALL),
+			P(V(0.6, 0.6, 0.6), V(1.3, 4.2, 0.4), C(255, 230, 60), M.Neon, BALL),
+		},
+	},
+
+	-- EPIC -----------------------------------------------------------------
+	GrandPiano = {
+		name = "Grand Piano", rarity = "Epic", price = 15000, income = 220,
+		parts = {
+			P(V(0.5, 2.2, 0.5), V(-2, 1.1, -2), C(20, 20, 20)),
+			P(V(0.5, 2.2, 0.5), V(2, 1.1, -2), C(20, 20, 20)),
+			P(V(0.5, 2.2, 0.5), V(0, 1.1, 2.6), C(20, 20, 20)),
+			P(V(5, 1.6, 6), V(0, 3, 0.3), C(15, 15, 18)),
+			P(V(5, 0.3, 1), V(0, 3, -3.1), C(245, 245, 245)),
+			P(V(5, 0.2, 5.6), V(0, 4.6, 0.9), C(15, 15, 18), nil, { rot = V(-25, 0, 0) }),
+		},
+	},
+	CanopyBed = {
+		name = "Canopy Bed", rarity = "Epic", price = 25000, income = 340,
+		parts = {
+			P(V(6, 1.2, 7), V(0, 0.9, 0), C(110, 70, 45), M.Wood),
+			P(V(5.6, 0.8, 6.6), V(0, 1.9, 0), C(250, 250, 250), M.Fabric),
+			P(V(5.7, 0.3, 4), V(0, 2.4, -1.2), C(255, 160, 200), M.Fabric),
+			P(V(2, 0.6, 1.2), V(-1.4, 2.6, 2.6), C(255, 255, 255), M.Fabric),
+			P(V(2, 0.6, 1.2), V(1.4, 2.6, 2.6), C(255, 255, 255), M.Fabric),
+			P(V(0.4, 7, 0.4), V(-2.8, 3.5, -3.3), C(110, 70, 45), M.Wood),
+			P(V(0.4, 7, 0.4), V(2.8, 3.5, -3.3), C(110, 70, 45), M.Wood),
+			P(V(0.4, 7, 0.4), V(-2.8, 3.5, 3.3), C(110, 70, 45), M.Wood),
+			P(V(0.4, 7, 0.4), V(2.8, 3.5, 3.3), C(110, 70, 45), M.Wood),
+			P(V(6, 0.3, 7), V(0, 7.1, 0), C(255, 160, 200), M.Fabric),
+		},
+	},
+
+	-- LEGENDARY ------------------------------------------------------------
+	Chandelier = {
+		name = "Crystal Chandelier", rarity = "Legendary", price = 90000, income = 1000,
+		parts = {
+			P(V(2.5, 0.4, 2.5), V(0, 0.2, 0), C(220, 180, 60), M.Metal),
+			P(V(0.4, 5, 0.4), V(0, 2.7, 0), C(220, 180, 60), M.Metal),
+			P(V(5, 0.25, 0.25), V(0, 5.1, 0), C(220, 180, 60), M.Metal),
+			P(V(0.25, 0.25, 5), V(0, 5.1, 0), C(220, 180, 60), M.Metal),
+			P(V(1.6, 1.6, 1.6), V(0, 5.6, 0), C(220, 240, 255), M.Glass, BALL),
+			P(V(0.6, 0.6, 0.6), V(-2.3, 5.5, 0), C(255, 230, 140), M.Neon, BALL),
+			P(V(0.6, 0.6, 0.6), V(2.3, 5.5, 0), C(255, 230, 140), M.Neon, BALL),
+			P(V(0.6, 0.6, 0.6), V(0, 5.5, -2.3), C(255, 230, 140), M.Neon, BALL),
+			P(V(0.6, 0.6, 0.6), V(0, 5.5, 2.3), C(255, 230, 140), M.Neon, BALL),
+			P(V(0.4, 1.2, 0.4), V(-2.3, 4.4, 0), C(200, 230, 255), M.Glass),
+			P(V(0.4, 1.2, 0.4), V(2.3, 4.4, 0), C(200, 230, 255), M.Glass),
+			P(V(0.4, 1.2, 0.4), V(0, 4.4, -2.3), C(200, 230, 255), M.Glass),
+			P(V(0.4, 1.2, 0.4), V(0, 4.4, 2.3), C(200, 230, 255), M.Glass),
+		},
+	},
+	HotTub = {
+		name = "Hot Tub", rarity = "Legendary", price = 150000, income = 1600,
+		parts = {
+			P(V(7, 2.5, 7), V(0, 1.25, 0), C(130, 90, 60), M.WoodPlanks),
+			P(V(6, 0.3, 6), V(0, 2.45, 0), C(80, 220, 255), M.Neon, { transparency = 0.25 }),
+			P(V(0.6, 0.6, 0.6), V(-1.5, 2.7, 1), C(255, 255, 255), M.SmoothPlastic, BALL),
+			P(V(0.5, 0.5, 0.5), V(1.2, 2.7, -1.6), C(255, 255, 255), M.SmoothPlastic, BALL),
+			P(V(0.7, 0.7, 0.7), V(0.4, 2.7, 1.8), C(255, 255, 255), M.SmoothPlastic, BALL),
+			P(V(1, 1, 1), V(2.6, 3, 2.6), C(255, 220, 60), M.SmoothPlastic, BALL), -- rubber duck
+		},
+	},
+
+	-- MYTHIC ---------------------------------------------------------------
+	GoldenToilet = {
+		name = "Golden Toilet", rarity = "Mythic", price = 600000, income = 5000,
+		parts = {
+			P(V(1.8, 2, 2.4), V(0, 1, 0), C(255, 205, 60), M.Foil),
+			P(V(2.6, 0.6, 3.2), V(0, 2.2, -0.2), C(255, 205, 60), M.Foil),
+			P(V(2.4, 0.2, 3), V(0, 2.6, -0.2), C(255, 225, 120), M.Foil),
+			P(V(2.6, 2.6, 1), V(0, 3.3, 1.5), C(255, 205, 60), M.Foil),
+			P(V(0.6, 0.2, 0.3), V(-0.9, 4.1, 0.95), C(240, 240, 240), M.Metal),
+			P(V(0.8, 0.8, 0.8), V(0, 4.9, 1.5), C(120, 220, 255), M.Neon, BALL),
+		},
+	},
+	RoyalThrone = {
+		name = "Royal Throne", rarity = "Mythic", price = 1000000, income = 8000,
+		parts = {
+			P(V(4, 1, 4), V(0, 0.5, 0), C(230, 180, 50), M.Foil),
+			P(V(3.4, 1, 3.4), V(0, 1.5, 0), C(170, 20, 40), M.Fabric),
+			P(V(3.4, 6, 0.6), V(0, 4, 1.6), C(230, 180, 50), M.Foil),
+			P(V(2.6, 4.4, 0.2), V(0, 3.8, 1.25), C(170, 20, 40), M.Fabric),
+			P(V(0.6, 1.4, 3.4), V(-1.9, 2.7, 0), C(230, 180, 50), M.Foil),
+			P(V(0.6, 1.4, 3.4), V(1.9, 2.7, 0), C(230, 180, 50), M.Foil),
+			P(V(0.8, 0.8, 0.8), V(0, 7.4, 1.6), C(255, 40, 80), M.Neon, BALL),
+			P(V(0.6, 0.6, 0.6), V(-1.3, 7, 1.6), C(60, 140, 255), M.Neon, BALL),
+			P(V(0.6, 0.6, 0.6), V(1.3, 7, 1.6), C(60, 255, 140), M.Neon, BALL),
+		},
+	},
+
+	-- SECRET ---------------------------------------------------------------
+	SpacePodBed = {
+		name = "Space Pod Bed", rarity = "Secret", price = 5000000, income = 35000,
+		parts = {
+			P(V(6.5, 0.3, 6.5), V(0, 0.15, 0), C(140, 60, 255), M.Neon),
+			P(V(6, 1, 4), V(0, 0.8, 0), C(240, 240, 250), M.Metal),
+			P(V(4.4, 0.6, 3), V(0, 1.6, 0), C(120, 200, 255), M.Neon),
+			P(V(5, 5, 5), V(0, 2.4, 0), C(150, 220, 255), M.Glass, { shape = "Ball", transparency = 0.6 }),
+			P(V(0.7, 0.7, 0.7), V(0, 5.3, 0), C(255, 80, 80), M.Neon, BALL),
+		},
+	},
+	InfinityCouch = {
+		name = "Infinity Couch", rarity = "Secret", price = 12000000, income = 80000,
+		parts = {
+			P(V(7, 1.2, 3), V(0, 1.2, 0), C(20, 15, 35)),
+			P(V(3.3, 0.6, 2.6), V(-1.7, 2.1, -0.1), C(120, 60, 255), M.Neon),
+			P(V(3.3, 0.6, 2.6), V(1.7, 2.1, -0.1), C(255, 60, 200), M.Neon),
+			P(V(7, 2.6, 0.8), V(0, 2.8, 1.1), C(20, 15, 35)),
+			P(V(0.8, 1.8, 3), V(-3.5, 1.8, 0), C(20, 15, 35)),
+			P(V(0.8, 1.8, 3), V(3.5, 1.8, 0), C(20, 15, 35)),
+			P(V(1.4, 1.4, 1.4), V(-0.9, 5.6, 0), C(80, 230, 255), M.Neon, BALL),
+			P(V(1.4, 1.4, 1.4), V(0.9, 5.6, 0), C(255, 80, 230), M.Neon, BALL),
+		},
+	},
+}
+
+return Items
