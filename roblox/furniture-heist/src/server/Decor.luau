@@ -67,8 +67,17 @@ local function setupLighting()
 	rays.Parent = Lighting
 end
 
+local function groundPart()
+	local map = workspace:FindFirstChild("Map") or workspace
+	part(map, Vector3.new(440, 1, 440), CFrame.new(0, -0.5, 0), Color3.fromRGB(105, 190, 85), Enum.Material.Grass)
+end
+
 local function setupTerrain()
-	local terrain = workspace.Terrain
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if not terrain then
+		groundPart()
+		return
+	end
 	terrain:Clear()
 	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 190, 85))
 	terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(235, 215, 165))
@@ -227,23 +236,41 @@ local function decoratePlot(plot)
 	floorLamp(model, cf * CFrame.new(10, 0, 26), Color3.fromRGB(255, 215, 160))
 end
 
+-- Each step is protected: a decoration failing must never stop the game.
+local function try(name: string, fn: () -> ())
+	local ok, err = pcall(fn)
+	if not ok then
+		warn("[Decor] " .. name .. " failed: " .. tostring(err))
+	end
+	return ok
+end
+
 function Decor.apply(plots)
-	setupLighting()
-	setupTerrain()
+	try("lighting", setupLighting)
+	if not try("terrain", setupTerrain) then
+		try("ground", groundPart)
+	end
 
 	local map = workspace:FindFirstChild("Map") or workspace
-	titleSign(map)
-	for _, side in { -1, 1 } do
-		for z = -150, 150, 30 do
-			if z ~= 0 then
-				lampPost(map, Vector3.new(side * 23, 0.2, z))
+	try("title sign", function()
+		titleSign(map)
+	end)
+	try("lamp posts", function()
+		for _, side in { -1, 1 } do
+			for z = -150, 150, 30 do
+				if z ~= 0 then
+					lampPost(map, Vector3.new(side * 23, 0.2, z))
+				end
 			end
 		end
-	end
-	gardens(map)
-
+	end)
+	try("gardens", function()
+		gardens(map)
+	end)
 	for _, plot in plots do
-		decoratePlot(plot)
+		try("room " .. plot.id, function()
+			decoratePlot(plot)
+		end)
 	end
 end
 

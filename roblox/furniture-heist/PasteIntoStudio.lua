@@ -985,8 +985,17 @@ local function setupLighting()
 	rays.Parent = Lighting
 end
 
+local function groundPart()
+	local map = workspace:FindFirstChild("Map") or workspace
+	part(map, Vector3.new(440, 1, 440), CFrame.new(0, -0.5, 0), Color3.fromRGB(105, 190, 85), Enum.Material.Grass)
+end
+
 local function setupTerrain()
-	local terrain = workspace.Terrain
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if not terrain then
+		groundPart()
+		return
+	end
 	terrain:Clear()
 	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 190, 85))
 	terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(235, 215, 165))
@@ -1145,23 +1154,41 @@ local function decoratePlot(plot)
 	floorLamp(model, cf * CFrame.new(10, 0, 26), Color3.fromRGB(255, 215, 160))
 end
 
+-- Each step is protected: a decoration failing must never stop the game.
+local function try(name: string, fn: () -> ())
+	local ok, err = pcall(fn)
+	if not ok then
+		warn("[Decor] " .. name .. " failed: " .. tostring(err))
+	end
+	return ok
+end
+
 function Decor.apply(plots)
-	setupLighting()
-	setupTerrain()
+	try("lighting", setupLighting)
+	if not try("terrain", setupTerrain) then
+		try("ground", groundPart)
+	end
 
 	local map = workspace:FindFirstChild("Map") or workspace
-	titleSign(map)
-	for _, side in { -1, 1 } do
-		for z = -150, 150, 30 do
-			if z ~= 0 then
-				lampPost(map, Vector3.new(side * 23, 0.2, z))
+	try("title sign", function()
+		titleSign(map)
+	end)
+	try("lamp posts", function()
+		for _, side in { -1, 1 } do
+			for z = -150, 150, 30 do
+				if z ~= 0 then
+					lampPost(map, Vector3.new(side * 23, 0.2, z))
+				end
 			end
 		end
-	end
-	gardens(map)
-
+	end)
+	try("gardens", function()
+		gardens(map)
+	end)
 	for _, plot in plots do
-		decoratePlot(plot)
+		try("room " .. plot.id, function()
+			decoratePlot(plot)
+		end)
 	end
 end
 
@@ -1530,6 +1557,9 @@ local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
 local Decor = require(script.Parent.Decor)
 
+-- We spawn characters ourselves, once each player's room is ready.
+Players.CharacterAutoLoads = false
+
 local RED = Color3.fromRGB(255, 90, 90)
 local GREEN = Color3.fromRGB(110, 255, 130)
 local GOLD = Color3.fromRGB(255, 210, 80)
@@ -1577,7 +1607,10 @@ end
 -- World ---------------------------------------------------------------------------
 
 local plots = World.build()
-Decor.apply(plots)
+local decorOk, decorErr = pcall(Decor.apply, plots)
+if not decorOk then
+	warn("[Main] Decorations failed, game continues without them: " .. tostring(decorErr))
+end
 Plots.init(plots, notify, fx)
 Events.start(notify)
 Combat.init(notify, fx)
@@ -1613,15 +1646,15 @@ local function onCharacter(player: Player, character: Model)
 	humanoid.WalkSpeed = Config.NORMAL_WALKSPEED
 	humanoid.Died:Connect(function()
 		Plots.dropCarry(player, "died")
+		task.delay(Players.RespawnTime, function()
+			if player.Parent then
+				player:LoadCharacter()
+			end
+		end)
 	end)
 
 	player:WaitForChild("Backpack", 10)
 	Combat.giveBat(player)
-
-	if character:WaitForChild("HumanoidRootPart", 10) then
-		task.wait(0.1)
-		Plots.teleportHome(player)
-	end
 end
 
 local function handleCommand(player: Player, message: string)
@@ -1655,10 +1688,22 @@ local function onPlayerAdded(player: Player)
 	end
 	local ps = Plots.claim(player, data.items)
 	if ps then
-		notify(player, "Welcome to " .. Config.GAME_NAME .. "! Buy furniture from the conveyor to earn cash.", GOLD)
-		if player.Character then
-			Plots.teleportHome(player)
+		player.RespawnLocation = ps.plot.spawn
+	else
+		local lobby = workspace:FindFirstChild("LobbySpawn", true)
+		if lobby and lobby:IsA("SpawnLocation") then
+			player.RespawnLocation = lobby
 		end
+	end
+
+	if player.Character then
+		Plots.teleportHome(player)
+	else
+		player:LoadCharacter()
+	end
+
+	if ps then
+		notify(player, "Welcome to " .. Config.GAME_NAME .. "! Buy furniture from the conveyor to earn cash.", GOLD)
 	else
 		notify(player, "Every room is taken on this server — try another server!", RED)
 	end
@@ -1992,6 +2037,9 @@ function Plots.release(player: Player)
 	plot.lockLabel.Text = "🔒 LOCK BASE"
 	owners[player] = nil
 	fullWarned[player] = nil
+	if player.RespawnLocation == plot.spawn then
+		player.RespawnLocation = nil
+	end
 end
 
 function Plots.hasPlot(player: Player): boolean
@@ -2418,9 +2466,9 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 			local pad = part(model, Vector3.new(8, 0.4, 8), cf * CFrame.new(x, 0.2, z), Color3.fromRGB(250, 245, 235), Enum.Material.Marble, {
 				Name = "Slot" .. index,
 			})
-			local collect = part(model, Vector3.new(5, 0.4, 4), cf * CFrame.new(x, 0.2, z + 6.5), Color3.fromRGB(70, 230, 110), Enum.Material.Neon, {
+			local collect = part(model, Vector3.new(5, 0.8, 4), cf * CFrame.new(x, 0.4, z + 6.5), Color3.fromRGB(70, 230, 110), Enum.Material.Neon, {
 				Name = "Collect" .. index,
-				Transparency = 0.6,
+				Transparency = 0.15,
 			})
 			local label = billboard(collect, UDim2.fromOffset(110, 34), Vector3.new(0, 2.2, 0), "", Color3.fromRGB(120, 255, 140))
 			slots[index] = { pad = pad, collect = collect, label = label }
@@ -2433,6 +2481,29 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		Transparency = 0.3,
 	})
 	local lockLabel = billboard(lockPad, UDim2.fromOffset(160, 40), Vector3.new(0, 3, 0), "🔒 LOCK BASE", Color3.new(1, 1, 1))
+
+	-- Roof with a big glass skylight in the middle
+	local roofColor = color:Lerp(Color3.fromRGB(60, 50, 70), 0.55)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(-20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, -22.75), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, 22.75), roofColor)
+	part(model, Vector3.new(24, 0.3, 30), cf * CFrame.new(0, 10.9, 0), Color3.fromRGB(190, 225, 255), Enum.Material.Glass, {
+		Transparency = 0.6,
+	})
+
+	-- Players spawn straight into their own room
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "RoomSpawn"
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(6, 0.2, 6)
+	spawn.CFrame = cf * CFrame.new(0, 0.1, 23)
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.CanQuery = false
+	spawn.Duration = 0
+	spawn.Neutral = true
+	spawn.Parent = model
 
 	local itemsFolder = Instance.new("Folder")
 	itemsFolder.Name = "Items"
@@ -2450,6 +2521,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		barrier = barrier,
 		signLabel = signLabel,
 		itemsFolder = itemsFolder,
+		spawn = spawn,
 		owner = nil :: Player?,
 	}
 end
@@ -2508,8 +2580,8 @@ function World.build()
 	spawn.Anchored = true
 	spawn.Size = Vector3.new(12, 1, 12)
 	spawn.CFrame = CFrame.new(0, 0.5, -188)
-	spawn.Color = Color3.fromRGB(255, 220, 120)
-	spawn.Material = Enum.Material.Neon
+	spawn.Color = Color3.fromRGB(226, 212, 190)
+	spawn.Material = Enum.Material.Pavement
 	spawn.Duration = 0
 	spawn.Parent = map
 

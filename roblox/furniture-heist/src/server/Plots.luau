@@ -230,6 +230,9 @@ function Plots.release(player: Player)
 	plot.lockLabel.Text = "🔒 LOCK BASE"
 	owners[player] = nil
 	fullWarned[player] = nil
+	if player.RespawnLocation == plot.spawn then
+		player.RespawnLocation = nil
+	end
 end
 
 function Plots.hasPlot(player: Player): boolean

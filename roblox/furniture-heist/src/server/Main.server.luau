@@ -16,6 +16,9 @@ local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
 local Decor = require(script.Parent.Decor)
 
+-- We spawn characters ourselves, once each player's room is ready.
+Players.CharacterAutoLoads = false
+
 local RED = Color3.fromRGB(255, 90, 90)
 local GREEN = Color3.fromRGB(110, 255, 130)
 local GOLD = Color3.fromRGB(255, 210, 80)
@@ -63,7 +66,10 @@ end
 -- World ---------------------------------------------------------------------------
 
 local plots = World.build()
-Decor.apply(plots)
+local decorOk, decorErr = pcall(Decor.apply, plots)
+if not decorOk then
+	warn("[Main] Decorations failed, game continues without them: " .. tostring(decorErr))
+end
 Plots.init(plots, notify, fx)
 Events.start(notify)
 Combat.init(notify, fx)
@@ -99,15 +105,15 @@ local function onCharacter(player: Player, character: Model)
 	humanoid.WalkSpeed = Config.NORMAL_WALKSPEED
 	humanoid.Died:Connect(function()
 		Plots.dropCarry(player, "died")
+		task.delay(Players.RespawnTime, function()
+			if player.Parent then
+				player:LoadCharacter()
+			end
+		end)
 	end)
 
 	player:WaitForChild("Backpack", 10)
 	Combat.giveBat(player)
-
-	if character:WaitForChild("HumanoidRootPart", 10) then
-		task.wait(0.1)
-		Plots.teleportHome(player)
-	end
 end
 
 local function handleCommand(player: Player, message: string)
@@ -141,10 +147,22 @@ local function onPlayerAdded(player: Player)
 	end
 	local ps = Plots.claim(player, data.items)
 	if ps then
-		notify(player, "Welcome to " .. Config.GAME_NAME .. "! Buy furniture from the conveyor to earn cash.", GOLD)
-		if player.Character then
-			Plots.teleportHome(player)
+		player.RespawnLocation = ps.plot.spawn
+	else
+		local lobby = workspace:FindFirstChild("LobbySpawn", true)
+		if lobby and lobby:IsA("SpawnLocation") then
+			player.RespawnLocation = lobby
 		end
+	end
+
+	if player.Character then
+		Plots.teleportHome(player)
+	else
+		player:LoadCharacter()
+	end
+
+	if ps then
+		notify(player, "Welcome to " .. Config.GAME_NAME .. "! Buy furniture from the conveyor to earn cash.", GOLD)
 	else
 		notify(player, "Every room is taken on this server — try another server!", RED)
 	end

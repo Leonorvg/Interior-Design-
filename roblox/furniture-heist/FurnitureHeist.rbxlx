@@ -1,7 +1,5 @@
 <roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
-<Item class="Workspace" referent="RBX1"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties></Item>
-<Item class="Lighting" referent="RBX2"><Properties><string name="Name">Lighting</string><token name="Technology">4</token></Properties></Item>
-<Item class="ReplicatedStorage" referent="RBX6"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX5"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ReplicatedStorage" referent="RBX4"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX3"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX1"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[--[[
 	Tuning knobs and shared helpers. Used by both server and client.
 ]]
 
@@ -195,7 +193,7 @@ end
 
 return Config
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Items</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ModuleScript" referent="RBX2"><Properties><string name="Name">Items</string><ProtectedString name="Source"><![CDATA[--[[
 	Furniture catalog. Every item is built from simple parts at runtime, so the
 	game needs no uploaded meshes. Positions are relative to the floor center
 	of the item (y = 0 is the floor). Items face -Z (their "front").
@@ -446,7 +444,7 @@ return Items
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX17"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX16"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Combat</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ServerScriptService" referent="RBX15"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX14"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Combat</string><ProtectedString name="Source"><![CDATA[--[[
 	The Bonk Bat: knocks players back and makes thieves drop what they're
 	carrying (the item flies back to its owner's base).
 ]]
@@ -577,7 +575,7 @@ end
 
 return Combat
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Conveyor</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Conveyor</string><ProtectedString name="Source"><![CDATA[--[[
 	The drop conveyor: rolls random furniture (rarity + mutation), slides it
 	down the belt, and lets players buy it with a prompt.
 ]]
@@ -723,7 +721,7 @@ end
 
 return Conveyor
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[--[[
 	Player profiles: cash, rebirths and owned furniture, saved with DataStores.
 	If a load fails we refuse to save for that session so we never overwrite
 	real progress with an empty profile.
@@ -891,7 +889,7 @@ end
 
 return Data
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Decor</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Decor</string><ProtectedString name="Source"><![CDATA[--[[
 	Visual polish: lighting and post-processing, terrain grass and ponds, the
 	big title sign, lamp posts, gardens, and per-room decorations.
 ]]
@@ -960,8 +958,17 @@ local function setupLighting()
 	rays.Parent = Lighting
 end
 
+local function groundPart()
+	local map = workspace:FindFirstChild("Map") or workspace
+	part(map, Vector3.new(440, 1, 440), CFrame.new(0, -0.5, 0), Color3.fromRGB(105, 190, 85), Enum.Material.Grass)
+end
+
 local function setupTerrain()
-	local terrain = workspace.Terrain
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if not terrain then
+		groundPart()
+		return
+	end
 	terrain:Clear()
 	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 190, 85))
 	terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(235, 215, 165))
@@ -1120,29 +1127,47 @@ local function decoratePlot(plot)
 	floorLamp(model, cf * CFrame.new(10, 0, 26), Color3.fromRGB(255, 215, 160))
 end
 
+-- Each step is protected: a decoration failing must never stop the game.
+local function try(name: string, fn: () -> ())
+	local ok, err = pcall(fn)
+	if not ok then
+		warn("[Decor] " .. name .. " failed: " .. tostring(err))
+	end
+	return ok
+end
+
 function Decor.apply(plots)
-	setupLighting()
-	setupTerrain()
+	try("lighting", setupLighting)
+	if not try("terrain", setupTerrain) then
+		try("ground", groundPart)
+	end
 
 	local map = workspace:FindFirstChild("Map") or workspace
-	titleSign(map)
-	for _, side in { -1, 1 } do
-		for z = -150, 150, 30 do
-			if z ~= 0 then
-				lampPost(map, Vector3.new(side * 23, 0.2, z))
+	try("title sign", function()
+		titleSign(map)
+	end)
+	try("lamp posts", function()
+		for _, side in { -1, 1 } do
+			for z = -150, 150, 30 do
+				if z ~= 0 then
+					lampPost(map, Vector3.new(side * 23, 0.2, z))
+				end
 			end
 		end
-	end
-	gardens(map)
-
+	end)
+	try("gardens", function()
+		gardens(map)
+	end)
 	for _, plot in plots do
-		decoratePlot(plot)
+		try("room " .. plot.id, function()
+			decoratePlot(plot)
+		end)
 	end
 end
 
 return Decor
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Events</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Events</string><ProtectedString name="Source"><![CDATA[--[[
 	Server-wide "weather" events that boost mutations, luck or prices for a
 	short time. Clients read workspace attributes to show a banner.
 ]]
@@ -1288,7 +1313,7 @@ end
 
 return Events
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">ItemBuilder</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">ItemBuilder</string><ProtectedString name="Source"><![CDATA[--[[
 	Builds furniture models out of parts, applies mutation looks, and adds the
 	floating name/rarity/income label.
 ]]
@@ -1484,7 +1509,7 @@ end
 
 return ItemBuilder
 ]]></ProtectedString></Properties></Item>
-<Item class="Script" referent="RBX13"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="Script" referent="RBX11"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--[[
 	Furniture Heist — server entry point.
 	Wires the world, bases, conveyor, events, combat and saving together.
 ]]
@@ -1501,6 +1526,9 @@ local Events = require(script.Parent.Events)
 local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
 local Decor = require(script.Parent.Decor)
+
+-- We spawn characters ourselves, once each player's room is ready.
+Players.CharacterAutoLoads = false
 
 local RED = Color3.fromRGB(255, 90, 90)
 local GREEN = Color3.fromRGB(110, 255, 130)
@@ -1549,7 +1577,10 @@ end
 -- World ---------------------------------------------------------------------------
 
 local plots = World.build()
-Decor.apply(plots)
+local decorOk, decorErr = pcall(Decor.apply, plots)
+if not decorOk then
+	warn("[Main] Decorations failed, game continues without them: " .. tostring(decorErr))
+end
 Plots.init(plots, notify, fx)
 Events.start(notify)
 Combat.init(notify, fx)
@@ -1585,15 +1616,15 @@ local function onCharacter(player: Player, character: Model)
 	humanoid.WalkSpeed = Config.NORMAL_WALKSPEED
 	humanoid.Died:Connect(function()
 		Plots.dropCarry(player, "died")
+		task.delay(Players.RespawnTime, function()
+			if player.Parent then
+				player:LoadCharacter()
+			end
+		end)
 	end)
 
 	player:WaitForChild("Backpack", 10)
 	Combat.giveBat(player)
-
-	if character:WaitForChild("HumanoidRootPart", 10) then
-		task.wait(0.1)
-		Plots.teleportHome(player)
-	end
 end
 
 local function handleCommand(player: Player, message: string)
@@ -1627,10 +1658,22 @@ local function onPlayerAdded(player: Player)
 	end
 	local ps = Plots.claim(player, data.items)
 	if ps then
-		notify(player, "Welcome to " .. Config.GAME_NAME .. "! Buy furniture from the conveyor to earn cash.", GOLD)
-		if player.Character then
-			Plots.teleportHome(player)
+		player.RespawnLocation = ps.plot.spawn
+	else
+		local lobby = workspace:FindFirstChild("LobbySpawn", true)
+		if lobby and lobby:IsA("SpawnLocation") then
+			player.RespawnLocation = lobby
 		end
+	end
+
+	if player.Character then
+		Plots.teleportHome(player)
+	else
+		player:LoadCharacter()
+	end
+
+	if ps then
+		notify(player, "Welcome to " .. Config.GAME_NAME .. "! Buy furniture from the conveyor to earn cash.", GOLD)
 	else
 		notify(player, "Every room is taken on this server — try another server!", RED)
 	end
@@ -1731,7 +1774,7 @@ task.spawn(function()
 	end
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Plots</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Plots</string><ProtectedString name="Source"><![CDATA[--[[
 	Player bases: claiming, placing furniture in slots, passive income,
 	collecting, selling, locking, and stealing from other players.
 ]]
@@ -1963,6 +2006,9 @@ function Plots.release(player: Player)
 	plot.lockLabel.Text = "🔒 LOCK BASE"
 	owners[player] = nil
 	fullWarned[player] = nil
+	if player.RespawnLocation == plot.spawn then
+		player.RespawnLocation = nil
+	end
 end
 
 function Plots.hasPlot(player: Player): boolean
@@ -2240,7 +2286,7 @@ end
 
 return Plots
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">World</string><ProtectedString name="Source"><![CDATA[--[[
 	Builds the whole map from parts: grass, the central drop conveyor, eight
 	player bases ("rooms") along both sides of it, and some trees.
 ]]
@@ -2388,9 +2434,9 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 			local pad = part(model, Vector3.new(8, 0.4, 8), cf * CFrame.new(x, 0.2, z), Color3.fromRGB(250, 245, 235), Enum.Material.Marble, {
 				Name = "Slot" .. index,
 			})
-			local collect = part(model, Vector3.new(5, 0.4, 4), cf * CFrame.new(x, 0.2, z + 6.5), Color3.fromRGB(70, 230, 110), Enum.Material.Neon, {
+			local collect = part(model, Vector3.new(5, 0.8, 4), cf * CFrame.new(x, 0.4, z + 6.5), Color3.fromRGB(70, 230, 110), Enum.Material.Neon, {
 				Name = "Collect" .. index,
-				Transparency = 0.6,
+				Transparency = 0.15,
 			})
 			local label = billboard(collect, UDim2.fromOffset(110, 34), Vector3.new(0, 2.2, 0), "", Color3.fromRGB(120, 255, 140))
 			slots[index] = { pad = pad, collect = collect, label = label }
@@ -2403,6 +2449,29 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		Transparency = 0.3,
 	})
 	local lockLabel = billboard(lockPad, UDim2.fromOffset(160, 40), Vector3.new(0, 3, 0), "🔒 LOCK BASE", Color3.new(1, 1, 1))
+
+	-- Roof with a big glass skylight in the middle
+	local roofColor = color:Lerp(Color3.fromRGB(60, 50, 70), 0.55)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(-20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, -22.75), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, 22.75), roofColor)
+	part(model, Vector3.new(24, 0.3, 30), cf * CFrame.new(0, 10.9, 0), Color3.fromRGB(190, 225, 255), Enum.Material.Glass, {
+		Transparency = 0.6,
+	})
+
+	-- Players spawn straight into their own room
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "RoomSpawn"
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(6, 0.2, 6)
+	spawn.CFrame = cf * CFrame.new(0, 0.1, 23)
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.CanQuery = false
+	spawn.Duration = 0
+	spawn.Neutral = true
+	spawn.Parent = model
 
 	local itemsFolder = Instance.new("Folder")
 	itemsFolder.Name = "Items"
@@ -2420,6 +2489,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		barrier = barrier,
 		signLabel = signLabel,
 		itemsFolder = itemsFolder,
+		spawn = spawn,
 		owner = nil :: Player?,
 	}
 end
@@ -2478,8 +2548,8 @@ function World.build()
 	spawn.Anchored = true
 	spawn.Size = Vector3.new(12, 1, 12)
 	spawn.CFrame = CFrame.new(0, 0.5, -188)
-	spawn.Color = Color3.fromRGB(255, 220, 120)
-	spawn.Material = Enum.Material.Neon
+	spawn.Color = Color3.fromRGB(226, 212, 190)
+	spawn.Material = Enum.Material.Pavement
 	spawn.Duration = 0
 	spawn.Parent = map
 
@@ -2518,7 +2588,7 @@ return World
 ]]></ProtectedString></Properties></Item>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX21"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX20"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX19"><Properties><string name="Name">Client</string></Properties><Item class="LocalScript" referent="RBX18"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--[[
+<Item class="StarterPlayer" referent="RBX19"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX18"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="Folder" referent="RBX17"><Properties><string name="Name">Client</string></Properties><Item class="LocalScript" referent="RBX16"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--[[
 	Furniture Heist — client HUD.
 	Cash/income display, event banner, carry warning, toasts, rebirth panel,
 	prompt filtering (Sell on your items, Steal on others'), rainbow animation.

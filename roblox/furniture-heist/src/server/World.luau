@@ -146,9 +146,9 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 			local pad = part(model, Vector3.new(8, 0.4, 8), cf * CFrame.new(x, 0.2, z), Color3.fromRGB(250, 245, 235), Enum.Material.Marble, {
 				Name = "Slot" .. index,
 			})
-			local collect = part(model, Vector3.new(5, 0.4, 4), cf * CFrame.new(x, 0.2, z + 6.5), Color3.fromRGB(70, 230, 110), Enum.Material.Neon, {
+			local collect = part(model, Vector3.new(5, 0.8, 4), cf * CFrame.new(x, 0.4, z + 6.5), Color3.fromRGB(70, 230, 110), Enum.Material.Neon, {
 				Name = "Collect" .. index,
-				Transparency = 0.6,
+				Transparency = 0.15,
 			})
 			local label = billboard(collect, UDim2.fromOffset(110, 34), Vector3.new(0, 2.2, 0), "", Color3.fromRGB(120, 255, 140))
 			slots[index] = { pad = pad, collect = collect, label = label }
@@ -161,6 +161,29 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		Transparency = 0.3,
 	})
 	local lockLabel = billboard(lockPad, UDim2.fromOffset(160, 40), Vector3.new(0, 3, 0), "🔒 LOCK BASE", Color3.new(1, 1, 1))
+
+	-- Roof with a big glass skylight in the middle
+	local roofColor = color:Lerp(Color3.fromRGB(60, 50, 70), 0.55)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(-20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, -22.75), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, 22.75), roofColor)
+	part(model, Vector3.new(24, 0.3, 30), cf * CFrame.new(0, 10.9, 0), Color3.fromRGB(190, 225, 255), Enum.Material.Glass, {
+		Transparency = 0.6,
+	})
+
+	-- Players spawn straight into their own room
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "RoomSpawn"
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(6, 0.2, 6)
+	spawn.CFrame = cf * CFrame.new(0, 0.1, 23)
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.CanQuery = false
+	spawn.Duration = 0
+	spawn.Neutral = true
+	spawn.Parent = model
 
 	local itemsFolder = Instance.new("Folder")
 	itemsFolder.Name = "Items"
@@ -178,6 +201,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		barrier = barrier,
 		signLabel = signLabel,
 		itemsFolder = itemsFolder,
+		spawn = spawn,
 		owner = nil :: Player?,
 	}
 end
@@ -236,8 +260,8 @@ function World.build()
 	spawn.Anchored = true
 	spawn.Size = Vector3.new(12, 1, 12)
 	spawn.CFrame = CFrame.new(0, 0.5, -188)
-	spawn.Color = Color3.fromRGB(255, 220, 120)
-	spawn.Material = Enum.Material.Neon
+	spawn.Color = Color3.fromRGB(226, 212, 190)
+	spawn.Material = Enum.Material.Pavement
 	spawn.Duration = 0
 	spawn.Parent = map
 
