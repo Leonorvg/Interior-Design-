@@ -26,6 +26,12 @@ Download `FurnitureHeist.rbxlx` from this folder and double-click it, or use
 **File → Open from File** in Roblox Studio. Press **Play** to test.
 If you change the code in `src/`, run `python3 build_place.py` to rebuild it.
 
+### Or: paste one file into Studio
+
+Open `PasteIntoStudio.lua`, copy all of it, and paste it into Studio's
+**View → Command Bar**, then press Enter. Every script is created for you.
+Rebuild it after code changes with `python3 build_installer.py`.
+
 ### Option A: Rojo
 
 1. Install [Rojo](https://rojo.space/docs/v7/getting-started/installation/)
