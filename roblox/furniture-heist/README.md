@@ -20,7 +20,13 @@ from parts in code. No uploaded assets are needed.
 
 ## Setup
 
-### Option A: Rojo (recommended)
+### Easiest: open the ready-made place file
+
+Download `FurnitureHeist.rbxlx` from this folder and double-click it, or use
+**File → Open from File** in Roblox Studio. Press **Play** to test.
+If you change the code in `src/`, run `python3 build_place.py` to rebuild it.
+
+### Option A: Rojo
 
 1. Install [Rojo](https://rojo.space/docs/v7/getting-started/installation/)
    and the Rojo Studio plugin.
