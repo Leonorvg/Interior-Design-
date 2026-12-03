@@ -34,6 +34,10 @@ local Config = {}
 Config.GAME_NAME = "Furniture Heist"
 Config.DATASTORE_NAME = "FurnitureHeist_v1"
 
+-- Who can use admin commands like /give 1m (the game's owner always can).
+-- Add Roblox usernames in quotes, or user ID numbers, e.g. { "MyUsername", 12345678 }
+Config.ADMINS = {}
+
 -- Economy
 Config.START_CASH = 100
 Config.SLOTS_PER_PLOT = 10
@@ -467,6 +471,275 @@ Items.defs = {
 }
 
 return Items
+]=])
+make("ModuleScript", "Admin", server, [=[
+--[[
+	Admin chat commands. Only admins can use them:
+	  - the game's owner (or the owner of the group that owns it)
+	  - anyone listed in Config.ADMINS
+	  - everyone while testing in Roblox Studio
+
+	Commands (type /cmds in chat to see them in-game):
+	  /give 1m                      give yourself $1,000,000
+	  /give 500k Bob                give Bob $500,000
+	  /give item InfinityCouch      give yourself an item
+	  /give item HotTub Rainbow Bob give Bob a Rainbow Hot Tub
+	  /give rebirth 2               give yourself 2 rebirths
+	  /event Meteor Shower          start an event (/event for a random one)
+	  /drop InfinityCouch Cosmic    put an item on the conveyor
+	  /cmds                         show this list
+
+	"!" works instead of "/" too (e.g. !give 1m).
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Data = require(script.Parent.Data)
+local Plots = require(script.Parent.Plots)
+local Events = require(script.Parent.Events)
+local Conveyor = require(script.Parent.Conveyor)
+
+local Admin = {}
+
+local RED = Color3.fromRGB(255, 90, 90)
+local GREEN = Color3.fromRGB(110, 255, 130)
+local BLUE = Color3.fromRGB(120, 200, 255)
+
+local notify: (Player?, string, Color3?) -> () = function() end
+
+local HELP = {
+	"/give 1m  — give yourself cash (1k, 5m, 2b...)",
+	"/give 500k Name  — give a player cash",
+	"/give item ItemName [Mutation] [Name]  — give furniture",
+	"/give rebirth 1 [Name]  — give rebirths",
+	"/event [Event Name]  — start an event",
+	"/drop ItemName [Mutation]  — drop on the conveyor",
+}
+
+local groupRankCache: { [Player]: number } = {}
+
+local function isAdmin(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	for _, entry in Config.ADMINS do
+		if entry == player.UserId or (type(entry) == "string" and string.lower(entry) == string.lower(player.Name)) then
+			return true
+		end
+	end
+	if game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
+	end
+	-- Group-owned game: the group owner (rank 255) is an admin
+	local rank = groupRankCache[player]
+	if rank == nil then
+		local ok, result = pcall(function()
+			return player:GetRankInGroup(game.CreatorId)
+		end)
+		rank = if ok then result else 0
+		groupRankCache[player] = rank
+	end
+	return rank >= 255
+end
+
+-- "1500", "1.5k", "2m", "3b", "1e6"
+local function parseAmount(text: string?): number?
+	if not text then
+		return nil
+	end
+	local number, suffix = string.match(string.lower(text), "^([%d%.e%+]+)(%a*)$")
+	local value = tonumber(number)
+	if not value then
+		return nil
+	end
+	local mult = ({ [""] = 1, k = 1e3, m = 1e6, b = 1e9, t = 1e12, qa = 1e15 })[suffix]
+	if not mult then
+		return nil
+	end
+	return value * mult
+end
+
+local function findPlayer(caller: Player, text: string?): Player?
+	if not text or text == "" or string.lower(text) == "me" then
+		return caller
+	end
+	local needle = string.lower(text)
+	for _, p in Players:GetPlayers() do
+		if string.lower(p.Name) == needle or string.lower(p.DisplayName) == needle then
+			return p
+		end
+	end
+	for _, p in Players:GetPlayers() do
+		if string.sub(string.lower(p.Name), 1, #needle) == needle or string.sub(string.lower(p.DisplayName), 1, #needle) == needle then
+			return p
+		end
+	end
+	return nil
+end
+
+-- Accepts the item key ("InfinityCouch") or its name with/without spaces ("infinity couch").
+local function findItem(text: string?): string?
+	if not text then
+		return nil
+	end
+	local needle = string.lower((string.gsub(text, "[%s'_%-]", "")))
+	for _, id in Config.ItemOrder do
+		local name = string.lower((string.gsub(Config.Items[id].name, "[%s'_%-]", "")))
+		if string.lower(id) == needle or name == needle then
+			return id
+		end
+	end
+	for _, id in Config.ItemOrder do
+		if string.find(string.lower(id), needle, 1, true) then
+			return id
+		end
+	end
+	return nil
+end
+
+local function findMutation(text: string?): string?
+	if not text then
+		return nil
+	end
+	for name in Config.Mutations do
+		if string.lower(name) == string.lower(text) then
+			return name
+		end
+	end
+	return nil
+end
+
+local function words(text: string): { string }
+	local list = {}
+	for w in string.gmatch(text, "%S+") do
+		table.insert(list, w)
+	end
+	return list
+end
+
+local function run(caller: Player, message: string)
+	local args = words(string.sub(message, 2))
+	local command = string.lower(table.remove(args, 1) or "")
+	if command == "" then
+		return
+	end
+	if not isAdmin(caller) then
+		notify(caller, "Only the game owner can use admin commands.", RED)
+		return
+	end
+
+	if command == "cmds" or command == "help" then
+		for _, line in HELP do
+			notify(caller, line, BLUE)
+		end
+
+	elseif command == "give" then
+		local kind = string.lower(args[1] or "")
+		if kind == "item" then
+			local itemId = findItem(args[2])
+			if not itemId then
+				notify(caller, "Unknown item. Try e.g. /give item InfinityCouch", RED)
+				return
+			end
+			local mut = findMutation(args[3])
+			local target = findPlayer(caller, if mut then args[4] else args[3])
+			if not target then
+				notify(caller, "Couldn't find that player.", RED)
+				return
+			end
+			if Plots.addItem(target, itemId, mut or "None") then
+				notify(caller, "Gave " .. Config.itemLabel(itemId, mut) .. " to " .. target.DisplayName, GREEN)
+			else
+				notify(caller, target.DisplayName .. "'s room is full!", RED)
+			end
+		elseif kind == "rebirth" or kind == "rebirths" then
+			local count = math.floor(tonumber(args[2]) or 1)
+			local target = findPlayer(caller, if tonumber(args[2]) then args[3] else args[2])
+			local data = target and Data.get(target)
+			if not target or not data then
+				notify(caller, "Couldn't find that player.", RED)
+				return
+			end
+			data.rebirths = math.max(0, data.rebirths + count)
+			Data.refresh(target)
+			notify(caller, ("Gave %d rebirth(s) to %s"):format(count, target.DisplayName), GREEN)
+		else
+			-- /give <amount> [player]  or  /give cash <amount> [player]
+			local amountText, nameText = args[1], args[2]
+			if kind == "cash" or kind == "money" then
+				amountText, nameText = args[2], args[3]
+			end
+			local amount = parseAmount(amountText)
+			if not amount then
+				notify(caller, "Try: /give 1m  or  /give 500k PlayerName", RED)
+				return
+			end
+			local target = findPlayer(caller, nameText)
+			if not target then
+				notify(caller, "Couldn't find that player.", RED)
+				return
+			end
+			Data.addCash(target, amount)
+			notify(caller, "Gave " .. Config.money(amount) .. " to " .. target.DisplayName, GREEN)
+		end
+
+	elseif command == "event" then
+		Events.trigger(if #args > 0 then table.concat(args, " ") else nil)
+
+	elseif command == "drop" then
+		local itemId = findItem(args[1])
+		Conveyor.spawn(itemId, findMutation(args[2]))
+		if args[1] and not itemId then
+			notify(caller, "Unknown item, dropped a random one instead.", RED)
+		end
+
+	else
+		notify(caller, "Unknown command. Type /cmds for the list.", RED)
+	end
+end
+
+function Admin.init(notifyFn)
+	notify = notifyFn
+	local newChat = TextChatService.ChatVersion == Enum.ChatVersion.TextChatService
+
+	-- New chat: "/" commands must be registered or they never reach the server.
+	if newChat then
+		for _, name in { "give", "event", "drop", "cmds" } do
+			local command = Instance.new("TextChatCommand")
+			command.Name = "Admin_" .. name
+			command.PrimaryAlias = "/" .. name
+			command.Parent = TextChatService
+			command.Triggered:Connect(function(source: TextSource, text: string)
+				local player = Players:GetPlayerByUserId(source.UserId)
+				if player then
+					run(player, text)
+				end
+			end)
+		end
+	end
+
+	local function hook(player: Player)
+		player.Chatted:Connect(function(message)
+			local first = string.sub(message, 1, 1)
+			if first == "!" or (first == "/" and not newChat) then
+				run(player, message)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(hook)
+	for _, player in Players:GetPlayers() do
+		hook(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		groupRankCache[player] = nil
+	end)
+end
+
+return Admin
 ]=])
 make("ModuleScript", "Combat", server, [=[
 --[[
@@ -1701,7 +1974,6 @@ make("Script", "Main", server, [=[
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local World = require(script.Parent.World)
@@ -1711,6 +1983,7 @@ local Events = require(script.Parent.Events)
 local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
 local Decor = require(script.Parent.Decor)
+local Admin = require(script.Parent.Admin)
 
 -- We spawn characters ourselves, once each player's room is ready.
 Players.CharacterAutoLoads = false
@@ -1770,6 +2043,7 @@ Events.start(notify)
 Combat.init(notify, fx)
 
 Conveyor.start(notify, fx)
+Admin.init(notify)
 
 -- Players -------------------------------------------------------------------------
 
@@ -1792,29 +2066,10 @@ local function onCharacter(player: Player, character: Model)
 	Combat.giveBat(player)
 end
 
-local function handleCommand(player: Player, message: string)
-	-- Test helpers, only active in Roblox Studio.
-	if not RunService:IsStudio() then
-		return
-	end
-	local cmd, arg = string.match(message, "^!(%w+)%s*(.*)$")
-	if cmd == "cash" then
-		Data.addCash(player, tonumber(arg) or 1e6)
-	elseif cmd == "event" then
-		Events.trigger(if arg ~= "" then arg else nil)
-	elseif cmd == "drop" then
-		local id, mut = string.match(arg, "^(%w+)%s*(%w*)$")
-		Conveyor.spawn(id, if mut and mut ~= "" then mut else nil)
-	end
-end
-
 local function onPlayerAdded(player: Player)
 	local existingCharacter = player.Character
 	player.CharacterAdded:Connect(function(character)
 		onCharacter(player, character)
-	end)
-	player.Chatted:Connect(function(message)
-		handleCommand(player, message)
 	end)
 
 	local data = Data.load(player)

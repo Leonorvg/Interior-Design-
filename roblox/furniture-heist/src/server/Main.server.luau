@@ -5,7 +5,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local World = require(script.Parent.World)
@@ -15,6 +14,7 @@ local Events = require(script.Parent.Events)
 local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
 local Decor = require(script.Parent.Decor)
+local Admin = require(script.Parent.Admin)
 
 -- We spawn characters ourselves, once each player's room is ready.
 Players.CharacterAutoLoads = false
@@ -74,6 +74,7 @@ Events.start(notify)
 Combat.init(notify, fx)
 
 Conveyor.start(notify, fx)
+Admin.init(notify)
 
 -- Players -------------------------------------------------------------------------
 
@@ -96,29 +97,10 @@ local function onCharacter(player: Player, character: Model)
 	Combat.giveBat(player)
 end
 
-local function handleCommand(player: Player, message: string)
-	-- Test helpers, only active in Roblox Studio.
-	if not RunService:IsStudio() then
-		return
-	end
-	local cmd, arg = string.match(message, "^!(%w+)%s*(.*)$")
-	if cmd == "cash" then
-		Data.addCash(player, tonumber(arg) or 1e6)
-	elseif cmd == "event" then
-		Events.trigger(if arg ~= "" then arg else nil)
-	elseif cmd == "drop" then
-		local id, mut = string.match(arg, "^(%w+)%s*(%w*)$")
-		Conveyor.spawn(id, if mut and mut ~= "" then mut else nil)
-	end
-end
-
 local function onPlayerAdded(player: Player)
 	local existingCharacter = player.Character
 	player.CharacterAdded:Connect(function(character)
 		onCharacter(player, character)
-	end)
-	player.Chatted:Connect(function(message)
-		handleCommand(player, message)
 	end)
 
 	local data = Data.load(player)

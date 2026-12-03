@@ -9,6 +9,10 @@ local Config = {}
 Config.GAME_NAME = "Furniture Heist"
 Config.DATASTORE_NAME = "FurnitureHeist_v1"
 
+-- Who can use admin commands like /give 1m (the game's owner always can).
+-- Add Roblox usernames in quotes, or user ID numbers, e.g. { "MyUsername", 12345678 }
+Config.ADMINS = {}
+
 -- Economy
 Config.START_CASH = 100
 Config.SLOTS_PER_PLOT = 10

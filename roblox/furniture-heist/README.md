@@ -66,7 +66,8 @@ ServerScriptService
    ├─ Combat      (ModuleScript)  ← src/server/Combat.luau
    ├─ Data        (ModuleScript)  ← src/server/Data.luau
    ├─ ItemBuilder (ModuleScript)  ← src/server/ItemBuilder.luau
-   └─ Decor       (ModuleScript)  ← src/server/Decor.luau
+   ├─ Decor       (ModuleScript)  ← src/server/Decor.luau
+   └─ Admin       (ModuleScript)  ← src/server/Admin.luau
 StarterPlayer
 └─ StarterPlayerScripts
    └─ Main (LocalScript)          ← src/client/Main.client.luau
@@ -94,17 +95,24 @@ StarterPlayer
 5. Step on the **red pad** by your door to lock your room for 45 seconds.
 6. Rebirth (left-side button) once you're rich, for a permanent income boost.
 
-## Studio test commands
+## Admin commands
 
-Only active inside Roblox Studio. Type these in chat:
+The game's owner can use these in chat, in the live game too (everyone can in
+Studio). To give other people admin, add their username to `Config.ADMINS` in
+`src/shared/Config.luau`.
 
 | Command | Effect |
 | --- | --- |
-| `!cash 5000000` | Give yourself cash |
-| `!event Meteor Shower` | Start an event (or `!event` for a random one) |
-| `!drop InfinityCouch Cosmic` | Put a specific item/mutation on the conveyor |
+| `/give 1m` | Give yourself cash (`1k`, `5m`, `2b`...) |
+| `/give 500k Name` | Give another player cash |
+| `/give item InfinityCouch Cosmic` | Give yourself furniture (mutation optional, add a name to give someone else) |
+| `/give rebirth 2` | Give rebirths |
+| `/event Meteor Shower` | Start an event (or `/event` for a random one) |
+| `/drop InfinityCouch Cosmic` | Put a specific item on the conveyor |
+| `/cmds` | List the commands in-game |
 
-Item IDs are the keys in `src/shared/Items.luau`.
+`!` works instead of `/` too. Item names are the keys in
+`src/shared/Items.luau` or the display name (e.g. `/give item hot tub`).
 
 ## Tuning
 
