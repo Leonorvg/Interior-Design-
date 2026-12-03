@@ -238,13 +238,19 @@ function Admin.init(notifyFn)
 	notify = notifyFn
 	local newChat = TextChatService.ChatVersion == Enum.ChatVersion.TextChatService
 
-	-- New chat: "/" commands must be registered or they never reach the server.
+	-- New chat: "/" commands only work when they live in the TextChatCommands folder.
 	if newChat then
+		local holder = TextChatService:FindFirstChild("TextChatCommands")
+		if not holder then
+			holder = Instance.new("Folder")
+			holder.Name = "TextChatCommands"
+			holder.Parent = TextChatService
+		end
 		for _, name in { "give", "event", "drop", "cmds" } do
 			local command = Instance.new("TextChatCommand")
 			command.Name = "Admin_" .. name
 			command.PrimaryAlias = "/" .. name
-			command.Parent = TextChatService
+			command.Parent = holder
 			command.Triggered:Connect(function(source: TextSource, text: string)
 				local player = Players:GetPlayerByUserId(source.UserId)
 				if player then
@@ -254,23 +260,23 @@ function Admin.init(notifyFn)
 		end
 	end
 
-	-- Old chat: read "/" commands from normal chat messages.
-	if not newChat then
-		local function hook(player: Player)
-			player.Chatted:Connect(function(message)
-				if string.sub(message, 1, 1) == "/" then
-					run(player, message)
-				end
-			end)
-		end
-		Players.PlayerAdded:Connect(hook)
-		for _, player in Players:GetPlayers() do
-			hook(player)
-		end
+	-- Backup: ";give 1m" (and "/give 1m" in the old chat) work as normal chat messages.
+	local function hook(player: Player)
+		player.Chatted:Connect(function(message)
+			local first = string.sub(message, 1, 1)
+			if first == ";" or (first == "/" and not newChat) then
+				run(player, message)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(hook)
+	for _, player in Players:GetPlayers() do
+		hook(player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		groupRankCache[player] = nil
 	end)
+	print("[Admin] Commands ready: type /cmds or ;cmds in chat")
 end
 
 return Admin
