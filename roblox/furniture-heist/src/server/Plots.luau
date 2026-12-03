@@ -72,6 +72,25 @@ function Plots.freeSlot(player: Player): number?
 	return nil
 end
 
+function Plots.freeSlotCount(player: Player): number
+	local ps = owners[player]
+	if not ps then
+		return 0
+	end
+	local n = 0
+	for i = 1, Config.SLOTS_PER_PLOT do
+		if ps.slots[i] == nil then
+			n += 1
+		end
+	end
+	return n
+end
+
+function Plots.getPlot(player: Player)
+	local ps = owners[player]
+	return if ps then ps.plot else nil
+end
+
 local function spawnSlotModel(ps, index: number)
 	local slot = ps.slots[index]
 	local pad = ps.plot.slots[index].pad

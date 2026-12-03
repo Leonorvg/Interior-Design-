@@ -27,6 +27,7 @@ Config.BONK_COOLDOWN = 0.8
 -- Conveyor
 Config.BELT_SPEED = 7 -- studs / second
 Config.BELT_SPAWN_INTERVAL = 2.5 -- seconds between drops
+Config.WALK_TO_ROOM_SPEED = 9 -- studs / second a bought item walks to its room (others can snipe it)
 
 -- Rebirth
 Config.REBIRTH_BASE = 250000

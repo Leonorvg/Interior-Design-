@@ -20,7 +20,6 @@ local Decor = require(script.Parent.Decor)
 Players.CharacterAutoLoads = false
 
 local RED = Color3.fromRGB(255, 90, 90)
-local GREEN = Color3.fromRGB(110, 255, 130)
 local GOLD = Color3.fromRGB(255, 210, 80)
 
 -- Remotes -------------------------------------------------------------------------
@@ -74,26 +73,7 @@ Plots.init(plots, notify, fx)
 Events.start(notify)
 Combat.init(notify, fx)
 
-local function onBuy(player: Player, entry): boolean
-	local data = Data.get(player)
-	if not data or not Plots.hasPlot(player) then
-		return false
-	end
-	if data.cash < entry.price then
-		notify(player, "Not enough cash! You need " .. Config.money(entry.price), RED)
-		return false
-	end
-	if not Plots.freeSlot(player) then
-		notify(player, "Your base is full! Sell something first.", RED)
-		return false
-	end
-	Data.addCash(player, -entry.price)
-	Plots.addItem(player, entry.itemId, entry.mut)
-	notify(player, "Bought " .. Config.itemLabel(entry.itemId, entry.mut) .. "!", GREEN)
-	return true
-end
-
-Conveyor.start(onBuy, notify)
+Conveyor.start(notify, fx)
 
 -- Players -------------------------------------------------------------------------
 

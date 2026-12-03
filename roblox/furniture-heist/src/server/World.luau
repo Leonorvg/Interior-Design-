@@ -277,6 +277,31 @@ function World.build()
 		end
 	end
 
+	-- Boundary: a wooden fence you can see, plus a tall invisible wall so
+	-- nobody can jump or fall off the edge of the map.
+	local EDGE = 205
+	local wood = Color3.fromRGB(150, 105, 65)
+	for _, info in {
+		{ pos = Vector3.new(0, 0, -EDGE), alongX = true },
+		{ pos = Vector3.new(0, 0, EDGE), alongX = true },
+		{ pos = Vector3.new(-EDGE, 0, 0), alongX = false },
+		{ pos = Vector3.new(EDGE, 0, 0), alongX = false },
+	} do
+		local length = EDGE * 2 + 2
+		local railSize = if info.alongX then Vector3.new(length, 0.6, 0.6) else Vector3.new(0.6, 0.6, length)
+		part(map, railSize, CFrame.new(info.pos + Vector3.new(0, 2, 0)), wood, Enum.Material.WoodPlanks)
+		part(map, railSize, CFrame.new(info.pos + Vector3.new(0, 4.2, 0)), wood, Enum.Material.WoodPlanks)
+		for d = -EDGE, EDGE, 10 do
+			local offset = if info.alongX then Vector3.new(d, 2.75, 0) else Vector3.new(0, 2.75, d)
+			part(map, Vector3.new(1, 5.5, 1), CFrame.new(info.pos + offset), wood:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Wood)
+		end
+		local wallSize = if info.alongX then Vector3.new(length, 120, 2) else Vector3.new(2, 120, length)
+		part(map, wallSize, CFrame.new(info.pos + Vector3.new(0, 60, 0)), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, {
+			Name = "InvisibleWall",
+			Transparency = 1,
+		})
+	end
+
 	-- Plots: four on each side of the conveyor, facing it
 	local plotsFolder = Instance.new("Folder")
 	plotsFolder.Name = "Plots"

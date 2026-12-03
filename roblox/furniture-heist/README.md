@@ -82,7 +82,9 @@ StarterPlayer
 ## How to play
 
 1. You spawn in your own room. Walk to the conveyor and press **E** on
-   furniture to buy it. It appears in your room straight away.
+   furniture to buy it. It hops off the belt and walks slowly to your room.
+   Until it gets there, anyone else can **snipe** it by buying it from under
+   you (you get your money back).
 2. Each piece earns cash every second. Step on the **green pad** behind it to
    collect.
 3. Walk into someone else's room and **hold E** on their furniture to steal

@@ -392,6 +392,28 @@ for _, plot in plotsFolder:GetChildren() do
 end
 player:GetAttributeChangedSignal("Carrying"):Connect(refreshAllSteal)
 
+-- Hide the Buy/Snipe prompt on furniture that's already walking to *your* room.
+task.spawn(function()
+	local conveyorFolder = workspace:WaitForChild("Conveyor")
+	local function watchBuy(inst: Instance)
+		if inst:IsA("ProximityPrompt") and inst:GetAttribute("PromptType") == "Buy" then
+			local model = inst:FindFirstAncestorOfClass("Model")
+			if not model then
+				return
+			end
+			local function refresh()
+				inst.Enabled = model:GetAttribute("BuyerId") ~= player.UserId
+			end
+			model:GetAttributeChangedSignal("BuyerId"):Connect(refresh)
+			refresh()
+		end
+	end
+	conveyorFolder.DescendantAdded:Connect(watchBuy)
+	for _, d in conveyorFolder:GetDescendants() do
+		watchBuy(d)
+	end
+end)
+
 -- Event banner + rainbow animation ---------------------------------------------------------------
 
 local rainbowParts: { [Model]: { BasePart } } = {}

@@ -185,7 +185,8 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 		end
 		textLabel(bb, Config.money(Config.itemIncome(itemId, mut)) .. "/s", Color3.fromRGB(110, 255, 120), 4, h)
 		if hasPrice then
-			textLabel(bb, Config.money(options.price), Color3.fromRGB(255, 230, 80), 5, h)
+			local priceLine = textLabel(bb, Config.money(options.price), Color3.fromRGB(255, 230, 80), 5, h)
+			priceLine.Name = "PriceLine"
 		end
 	end
 

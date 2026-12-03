@@ -28,6 +28,7 @@ Config.BONK_COOLDOWN = 0.8
 -- Conveyor
 Config.BELT_SPEED = 7 -- studs / second
 Config.BELT_SPAWN_INTERVAL = 2.5 -- seconds between drops
+Config.WALK_TO_ROOM_SPEED = 9 -- studs / second a bought item walks to its room (others can snipe it)
 
 -- Rebirth
 Config.REBIRTH_BASE = 250000
@@ -576,10 +577,13 @@ end
 return Combat
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Conveyor</string><ProtectedString name="Source"><![CDATA[--[[
-	The drop conveyor: rolls random furniture (rarity + mutation), slides it
-	down the belt, and lets players buy it with a prompt.
+	The drop conveyor: rolls random furniture (rarity + mutation) and slides it
+	down the belt. When someone buys a piece it hops off the belt and walks
+	slowly to the buyer's room. Until it arrives, anyone else can buy it out
+	from under them ("snipe" it); the previous buyer gets their money back.
 ]]
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -587,15 +591,19 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local ItemBuilder = require(script.Parent.ItemBuilder)
 local World = require(script.Parent.World)
 local Events = require(script.Parent.Events)
+local Data = require(script.Parent.Data)
+local Plots = require(script.Parent.Plots)
 
 local Conveyor = {}
 
+local RED = Color3.fromRGB(255, 90, 90)
+local GREEN = Color3.fromRGB(110, 255, 130)
+local GOLD = Color3.fromRGB(255, 210, 80)
+
 local folder: Folder
-local beltItems = {}
-local onBuy: (Player, any) -> boolean = function()
-	return false
-end
+local items = {} -- every piece on the belt or walking to a room
 local notify: (Player?, string, Color3?) -> () = function() end
+local fx: (Player, string, any, any) -> () = function() end
 
 -- Belt items face -X so their fronts are visible from the walkway.
 local FACING = CFrame.Angles(0, math.pi / 2, 0)
@@ -639,6 +647,108 @@ function Conveyor.roll(mods): (string, string)
 	return itemId, mut
 end
 
+-- How many walking items are already headed to this player's room.
+local function incomingCount(player: Player): number
+	local n = 0
+	for _, e in items do
+		if e.buyer == player and not e.done then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function setPriceLine(entry, text: string, color: Color3)
+	local root = entry.model.PrimaryPart
+	local bb = root and root:FindFirstChild("Label")
+	local line = bb and bb:FindFirstChild("PriceLine")
+	if line and line:IsA("TextLabel") then
+		line.Text = text
+		line.TextColor3 = color
+	end
+end
+
+-- Route: step off the belt, walk along the walkway, through the door, into the room.
+local function buildRoute(entry, plot)
+	local pos = entry.position
+	local side = if plot.cf.Position.X >= 0 then 1 else -1
+	local door = (plot.cf * CFrame.new(0, 0, -34)).Position
+	local inside = (plot.cf * CFrame.new(0, 0, -20)).Position
+	local y = World.BELT_Y
+	return {
+		Vector3.new(side * 16, y, pos.Z),
+		Vector3.new(side * 16, y, door.Z),
+		Vector3.new(door.X, y, door.Z),
+		Vector3.new(inside.X, y, inside.Z),
+	}
+end
+
+local function finish(entry)
+	entry.done = true
+	if entry.model then
+		entry.model:Destroy()
+	end
+end
+
+local function tryBuy(player: Player, entry)
+	if entry.done then
+		return
+	end
+	if entry.buyer == player then
+		notify(player, "That's already yours — it's walking to your room!", GOLD)
+		return
+	end
+	local data = Data.get(player)
+	if not data or not Plots.getPlot(player) then
+		return
+	end
+	if data.cash < entry.price then
+		notify(player, "Not enough cash! You need " .. Config.money(entry.price), RED)
+		return
+	end
+	if Plots.freeSlotCount(player) - incomingCount(player) <= 0 then
+		notify(player, "Your room is full! Sell something first.", RED)
+		return
+	end
+
+	local label = Config.itemLabel(entry.itemId, entry.mut)
+	local previous = entry.buyer
+	Data.addCash(player, -entry.price)
+	if previous and previous.Parent then
+		Data.addCash(previous, entry.price)
+		notify(previous, "😱 " .. player.DisplayName .. " sniped your " .. label .. "! You got your " .. Config.money(entry.price) .. " back.", RED)
+		notify(player, "You sniped " .. previous.DisplayName .. "'s " .. label .. "! Walking to your room...", GREEN)
+	else
+		notify(player, "Bought " .. label .. "! It's walking to your room...", GREEN)
+	end
+	fx(player, "buy", entry.position, Config.Items[entry.itemId].rarity)
+
+	entry.buyer = player
+	entry.route = buildRoute(entry, Plots.getPlot(player))
+	entry.waypoint = 1
+	entry.model:SetAttribute("BuyerId", player.UserId)
+	setPriceLine(entry, "→ " .. player.DisplayName .. " (snipe " .. Config.money(entry.price) .. ")", Color3.fromRGB(255, 150, 90))
+
+	local prompt = entry.prompt
+	if prompt then
+		prompt.ActionText = "Snipe " .. Config.money(entry.price)
+	end
+end
+
+local function arrive(entry)
+	local buyer = entry.buyer
+	finish(entry)
+	if not buyer or not buyer.Parent then
+		return
+	end
+	if Plots.addItem(buyer, entry.itemId, entry.mut) then
+		notify(buyer, Config.itemLabel(entry.itemId, entry.mut) .. " arrived in your room!", GREEN)
+	else
+		Data.addCash(buyer, entry.price)
+		notify(buyer, "Your room was full, so you got " .. Config.money(entry.price) .. " back.", RED)
+	end
+end
+
 function Conveyor.spawn(itemId: string?, mutation: string?)
 	local mods = Events.mods()
 	local id, mut
@@ -654,9 +764,26 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 	local def = Config.Items[id]
 	local price = math.max(1, math.floor(Config.itemPrice(id, mut) * (mods.priceMult or 1)))
 	local model = ItemBuilder.build(id, mut, { price = price })
-	model:PivotTo(beltCFrame(World.BELT_START_Z))
+	local start = Vector3.new(0, World.BELT_Y, World.BELT_START_Z)
+	model:PivotTo(beltCFrame(start.Z))
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false -- moving furniture shouldn't shove players around
+		end
+	end
 
-	local entry = { model = model, z = World.BELT_START_Z, itemId = id, mut = mut, price = price, sold = false }
+	local entry = {
+		model = model,
+		position = start,
+		itemId = id,
+		mut = mut,
+		price = price,
+		buyer = nil :: Player?,
+		route = nil,
+		waypoint = 1,
+		done = false,
+		prompt = nil :: ProximityPrompt?,
+	}
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "BuyPrompt"
@@ -668,17 +795,12 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 	prompt:SetAttribute("PromptType", "Buy")
 	prompt.Parent = (model.PrimaryPart :: BasePart):FindFirstChild("PromptAttachment")
 	prompt.Triggered:Connect(function(player)
-		if entry.sold then
-			return
-		end
-		if onBuy(player, entry) then
-			entry.sold = true
-			model:Destroy()
-		end
+		tryBuy(player, entry)
 	end)
+	entry.prompt = prompt
 
 	model.Parent = folder
-	table.insert(beltItems, entry)
+	table.insert(items, entry)
 
 	local rarityIndex = Config.rarityIndex(def.rarity)
 	if rarityIndex >= 6 or mut == "Rainbow" or mut == "Cosmic" then
@@ -686,27 +808,67 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 	end
 end
 
-function Conveyor.start(buyFn, notifyFn)
-	onBuy = buyFn
+local function step(dt: number)
+	local t = os.clock()
+	for i = #items, 1, -1 do
+		local e = items[i]
+		if e.done or not e.model.Parent then
+			e.done = true
+			table.remove(items, i)
+		elseif e.buyer == nil then
+			-- Still on the belt
+			local z = e.position.Z + Config.BELT_SPEED * dt
+			if z > World.BELT_END_Z then
+				finish(e)
+				table.remove(items, i)
+			else
+				e.position = Vector3.new(0, World.BELT_Y, z)
+				e.model:PivotTo(beltCFrame(z))
+			end
+		elseif not e.buyer.Parent or not Plots.getPlot(e.buyer) then
+			-- Buyer left the game
+			finish(e)
+			table.remove(items, i)
+		else
+			-- Walking to the buyer's room
+			local target = e.route[e.waypoint]
+			local offset = target - e.position
+			local move = Config.WALK_TO_ROOM_SPEED * dt
+			local dir = if offset.Magnitude > 0.001 then offset.Unit else Vector3.new(0, 0, 1)
+			if offset.Magnitude <= move then
+				e.position = target
+				e.waypoint += 1
+				if e.waypoint > #e.route then
+					arrive(e)
+					table.remove(items, i)
+					continue
+				end
+			else
+				e.position += dir * move
+			end
+			local hop = math.abs(math.sin(t * 9)) * 0.6
+			local flat = Vector3.new(dir.X, 0, dir.Z)
+			local facing = if flat.Magnitude > 0.01 then flat.Unit else Vector3.new(0, 0, 1)
+			local pos = e.position + Vector3.new(0, hop, 0)
+			e.model:PivotTo(CFrame.lookAt(pos, pos + facing))
+		end
+	end
+end
+
+function Conveyor.start(notifyFn, fxFn)
 	notify = notifyFn
+	fx = fxFn
 
 	folder = Instance.new("Folder")
 	folder.Name = "Conveyor"
 	folder.Parent = workspace
 
-	RunService.Heartbeat:Connect(function(dt)
-		for i = #beltItems, 1, -1 do
-			local e = beltItems[i]
-			if e.sold or not e.model.Parent then
-				table.remove(beltItems, i)
-			else
-				e.z += Config.BELT_SPEED * dt
-				if e.z > World.BELT_END_Z then
-					e.model:Destroy()
-					table.remove(beltItems, i)
-				else
-					e.model:PivotTo(beltCFrame(e.z))
-				end
+	RunService.Heartbeat:Connect(step)
+
+	Players.PlayerRemoving:Connect(function(player)
+		for _, e in items do
+			if e.buyer == player then
+				finish(e)
 			end
 		end
 	end)
@@ -1492,7 +1654,8 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 		end
 		textLabel(bb, Config.money(Config.itemIncome(itemId, mut)) .. "/s", Color3.fromRGB(110, 255, 120), 4, h)
 		if hasPrice then
-			textLabel(bb, Config.money(options.price), Color3.fromRGB(255, 230, 80), 5, h)
+			local priceLine = textLabel(bb, Config.money(options.price), Color3.fromRGB(255, 230, 80), 5, h)
+			priceLine.Name = "PriceLine"
 		end
 	end
 
@@ -1523,7 +1686,6 @@ local Decor = require(script.Parent.Decor)
 Players.CharacterAutoLoads = false
 
 local RED = Color3.fromRGB(255, 90, 90)
-local GREEN = Color3.fromRGB(110, 255, 130)
 local GOLD = Color3.fromRGB(255, 210, 80)
 
 -- Remotes -------------------------------------------------------------------------
@@ -1577,26 +1739,7 @@ Plots.init(plots, notify, fx)
 Events.start(notify)
 Combat.init(notify, fx)
 
-local function onBuy(player: Player, entry): boolean
-	local data = Data.get(player)
-	if not data or not Plots.hasPlot(player) then
-		return false
-	end
-	if data.cash < entry.price then
-		notify(player, "Not enough cash! You need " .. Config.money(entry.price), RED)
-		return false
-	end
-	if not Plots.freeSlot(player) then
-		notify(player, "Your base is full! Sell something first.", RED)
-		return false
-	end
-	Data.addCash(player, -entry.price)
-	Plots.addItem(player, entry.itemId, entry.mut)
-	notify(player, "Bought " .. Config.itemLabel(entry.itemId, entry.mut) .. "!", GREEN)
-	return true
-end
-
-Conveyor.start(onBuy, notify)
+Conveyor.start(notify, fx)
 
 -- Players -------------------------------------------------------------------------
 
@@ -1838,6 +1981,25 @@ function Plots.freeSlot(player: Player): number?
 		end
 	end
 	return nil
+end
+
+function Plots.freeSlotCount(player: Player): number
+	local ps = owners[player]
+	if not ps then
+		return 0
+	end
+	local n = 0
+	for i = 1, Config.SLOTS_PER_PLOT do
+		if ps.slots[i] == nil then
+			n += 1
+		end
+	end
+	return n
+end
+
+function Plots.getPlot(player: Player)
+	local ps = owners[player]
+	return if ps then ps.plot else nil
 end
 
 local function spawnSlotModel(ps, index: number)
@@ -2557,6 +2719,31 @@ function World.build()
 		end
 	end
 
+	-- Boundary: a wooden fence you can see, plus a tall invisible wall so
+	-- nobody can jump or fall off the edge of the map.
+	local EDGE = 205
+	local wood = Color3.fromRGB(150, 105, 65)
+	for _, info in {
+		{ pos = Vector3.new(0, 0, -EDGE), alongX = true },
+		{ pos = Vector3.new(0, 0, EDGE), alongX = true },
+		{ pos = Vector3.new(-EDGE, 0, 0), alongX = false },
+		{ pos = Vector3.new(EDGE, 0, 0), alongX = false },
+	} do
+		local length = EDGE * 2 + 2
+		local railSize = if info.alongX then Vector3.new(length, 0.6, 0.6) else Vector3.new(0.6, 0.6, length)
+		part(map, railSize, CFrame.new(info.pos + Vector3.new(0, 2, 0)), wood, Enum.Material.WoodPlanks)
+		part(map, railSize, CFrame.new(info.pos + Vector3.new(0, 4.2, 0)), wood, Enum.Material.WoodPlanks)
+		for d = -EDGE, EDGE, 10 do
+			local offset = if info.alongX then Vector3.new(d, 2.75, 0) else Vector3.new(0, 2.75, d)
+			part(map, Vector3.new(1, 5.5, 1), CFrame.new(info.pos + offset), wood:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Wood)
+		end
+		local wallSize = if info.alongX then Vector3.new(length, 120, 2) else Vector3.new(2, 120, length)
+		part(map, wallSize, CFrame.new(info.pos + Vector3.new(0, 60, 0)), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, {
+			Name = "InvisibleWall",
+			Transparency = 1,
+		})
+	end
+
 	-- Plots: four on each side of the conveyor, facing it
 	local plotsFolder = Instance.new("Folder")
 	plotsFolder.Name = "Plots"
@@ -2973,6 +3160,28 @@ for _, plot in plotsFolder:GetChildren() do
 	watchPlot(plot)
 end
 player:GetAttributeChangedSignal("Carrying"):Connect(refreshAllSteal)
+
+-- Hide the Buy/Snipe prompt on furniture that's already walking to *your* room.
+task.spawn(function()
+	local conveyorFolder = workspace:WaitForChild("Conveyor")
+	local function watchBuy(inst: Instance)
+		if inst:IsA("ProximityPrompt") and inst:GetAttribute("PromptType") == "Buy" then
+			local model = inst:FindFirstAncestorOfClass("Model")
+			if not model then
+				return
+			end
+			local function refresh()
+				inst.Enabled = model:GetAttribute("BuyerId") ~= player.UserId
+			end
+			model:GetAttributeChangedSignal("BuyerId"):Connect(refresh)
+			refresh()
+		end
+	end
+	conveyorFolder.DescendantAdded:Connect(watchBuy)
+	for _, d in conveyorFolder:GetDescendants() do
+		watchBuy(d)
+	end
+end)
 
 -- Event banner + rainbow animation ---------------------------------------------------------------
 
