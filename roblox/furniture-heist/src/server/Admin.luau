@@ -11,6 +11,13 @@
 --   /give rebirth 2               give yourself 2 rebirths
 --   /event Meteor Shower          start an event (/event for a random one)
 --   /drop InfinityCouch Cosmic    put an item on the conveyor
+--   /give pass VIP [name]         give a Game Pass perk for this session
+--   /fly [name]                   turn flying on/off
+--   /speed 50 [name]              set walk speed (/speed off to reset)
+--   /tp Bob  /bring Bob           teleport to Bob / bring Bob to you
+--   /announce Hello everyone!     big message on everyone's screen
+--   /kick Bob [reason]            kick a player
+--   /reset Bob                    wipe Bob's progress (careful!)
 --   /cmds                         show this list
 --
 -- To add it to a game: put this ModuleScript (named Admin) in the same folder
@@ -48,7 +55,15 @@ local HELP = {
 	"/give rebirth 1 [Name]  — give rebirths",
 	"/event [Event Name]  — start an event",
 	"/drop ItemName [Mutation]  — drop on the conveyor",
+	"/give pass VIP [Name]  — give a pass perk (this session)",
+	"/fly [Name]  — fly on/off (WASD/joystick + camera)",
+	"/speed 50 [Name]  — walk speed (/speed off)",
+	"/tp Name  /bring Name  — teleport",
+	"/announce text  — big message for everyone",
+	"/kick Name [reason]  /reset Name  — kick / wipe progress",
 }
+
+local announceRemote: RemoteEvent? = nil
 
 local groupRankCache: { [Player]: number } = {}
 
@@ -194,9 +209,26 @@ local function run(caller: Player, message: string)
 				notify(caller, "Couldn't find that player.", RED)
 				return
 			end
-			data.rebirths = math.max(0, data.rebirths + count)
-			Data.refresh(target)
-			notify(caller, ("Gave %d rebirth(s) to %s"):format(count, target.DisplayName), GREEN)
+			data.rebirths = math.clamp(data.rebirths + count, 0, Config.MAX_REBIRTHS)
+			Data.refreshFull(target)
+			Plots.setFloors(target, Data.floors(target))
+			notify(caller, ("%s now has %d rebirth(s)"):format(target.DisplayName, data.rebirths), GREEN)
+		elseif kind == "pass" then
+			local key = nil
+			for k in Config.GamePasses do
+				if string.lower(k) == string.lower(args[2] or "") then
+					key = k
+				end
+			end
+			local target = findPlayer(caller, args[3])
+			local data = target and Data.get(target)
+			if not key or not target or not data then
+				notify(caller, "Try: /give pass VIP  (passes: DoubleCash, VIP, FastWalk, LuckyCrates)", RED)
+				return
+			end
+			data.passes[key] = true
+			Data.refreshFull(target)
+			notify(caller, "Gave the " .. Config.GamePasses[key].name .. " perk to " .. target.DisplayName, GREEN)
 		else
 			-- /give <amount> [player]  or  /give cash <amount> [player]
 			local amountText, nameText = args[1], args[2]
@@ -227,6 +259,82 @@ local function run(caller: Player, message: string)
 			notify(caller, "Unknown item, dropped a random one instead.", RED)
 		end
 
+	elseif command == "fly" then
+		local target = findPlayer(caller, args[1])
+		if not target then
+			notify(caller, "Couldn't find that player.", RED)
+			return
+		end
+		local on = not target:GetAttribute("AdminFly")
+		target:SetAttribute("AdminFly", on)
+		notify(target, if on then "🕊 Fly ON! Move with WASD / joystick, aim with the camera. Jump = up." else "Fly OFF.", BLUE)
+
+	elseif command == "speed" then
+		local value = tonumber(args[1])
+		local target = findPlayer(caller, args[2])
+		if not target then
+			notify(caller, "Couldn't find that player.", RED)
+			return
+		end
+		if value and value > 0 then
+			target:SetAttribute("AdminSpeed", math.clamp(value, 1, 300))
+			notify(caller, target.DisplayName .. "'s speed is now " .. math.clamp(value, 1, 300), GREEN)
+		else
+			target:SetAttribute("AdminSpeed", nil)
+			notify(caller, target.DisplayName .. "'s speed is back to normal.", GREEN)
+		end
+		Plots.applySpeed(target)
+
+	elseif command == "tp" or command == "bring" then
+		local other = findPlayer(caller, args[1])
+		if not other or other == caller then
+			notify(caller, "Couldn't find that player.", RED)
+			return
+		end
+		local from = if command == "tp" then caller else other
+		local to = if command == "tp" then other else caller
+		if from.Character and to.Character then
+			from.Character:PivotTo(to.Character:GetPivot() * CFrame.new(0, 0, 4))
+		end
+
+	elseif command == "announce" then
+		local text = table.concat(args, " ")
+		if text == "" then
+			notify(caller, "Try: /announce Hello everyone!", RED)
+			return
+		end
+		if announceRemote then
+			announceRemote:FireAllClients(text, caller.DisplayName)
+		end
+
+	elseif command == "kick" then
+		local target = findPlayer(caller, args[1])
+		if not target or not args[1] then
+			notify(caller, "Couldn't find that player.", RED)
+			return
+		end
+		local reason = if #args > 1 then table.concat(args, " ", 2) else "Kicked by an admin."
+		target:Kick(reason)
+		notify(caller, "Kicked " .. target.DisplayName, GREEN)
+
+	elseif command == "reset" then
+		local target = findPlayer(caller, args[1])
+		local data = target and Data.get(target)
+		if not target or not data or not args[1] then
+			notify(caller, "Type the name: /reset PlayerName  (wipes ALL their progress)", RED)
+			return
+		end
+		Plots.clearItems(target)
+		Plots.resetFloors(target)
+		data.cash = Config.START_CASH
+		data.rebirths = 0
+		data.upgrades = {}
+		data.index = {}
+		Data.refreshFull(target)
+		Plots.teleportHome(target)
+		notify(caller, "Reset " .. target.DisplayName .. "'s progress.", GREEN)
+		notify(target, "Your progress was reset by an admin.", RED)
+
 	else
 		notify(caller, "Unknown command. Type /cmds for the list.", RED)
 	end
@@ -234,6 +342,13 @@ end
 
 function Admin.init(notifyFn)
 	notify = notifyFn
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	if remotes then
+		local announce = remotes:FindFirstChild("Announce") or Instance.new("RemoteEvent")
+		announce.Name = "Announce"
+		announce.Parent = remotes
+		announceRemote = announce :: RemoteEvent
+	end
 	local newChat = TextChatService.ChatVersion == Enum.ChatVersion.TextChatService
 
 	-- New chat: "/" commands only work when they live in the TextChatCommands folder.
@@ -244,7 +359,7 @@ function Admin.init(notifyFn)
 			holder.Name = "TextChatCommands"
 			holder.Parent = TextChatService
 		end
-		for _, name in { "give", "event", "drop", "cmds" } do
+		for _, name in { "give", "event", "drop", "cmds", "fly", "speed", "tp", "bring", "announce", "kick", "reset" } do
 			local command = Instance.new("TextChatCommand")
 			command.Name = "Admin_" .. name
 			command.PrimaryAlias = "/" .. name

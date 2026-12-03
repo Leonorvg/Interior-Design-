@@ -40,6 +40,9 @@ function Conveyor.roll(mods): (string, string)
 	local total = 0
 	for i, rarity in Config.RarityOrder do
 		local w = Config.Rarities[rarity].weight * (if i >= 3 then luck else 1)
+		if i >= 6 then
+			w *= mods.secretLuck or 1
+		end
 		weights[i] = w
 		total += w
 	end

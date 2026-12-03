@@ -6,6 +6,7 @@
 
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
@@ -73,19 +74,46 @@ function Data.load(player: Player)
 		cash = Config.START_CASH,
 		rebirths = 0,
 		items = {},
+		upgrades = {},
+		index = {},
+		settings = { music = true, sfx = true, effects = true, labels = true },
+		tutorialDone = false,
+		passes = {}, -- filled in by the Shop (not saved; checked with Roblox each join)
 		noSave = failed,
 	}
 	if type(saved) == "table" then
 		data.cash = tonumber(saved.cash) or data.cash
-		data.rebirths = tonumber(saved.rebirths) or 0
+		data.rebirths = math.clamp(tonumber(saved.rebirths) or 0, 0, Config.MAX_REBIRTHS)
 		if type(saved.items) == "table" then
 			data.items = saved.items
 		end
+		if type(saved.upgrades) == "table" then
+			for k, v in saved.upgrades do
+				if Config.Upgrades[k] and type(v) == "number" then
+					data.upgrades[k] = math.clamp(math.floor(v), 0, Config.Upgrades[k].max)
+				end
+			end
+		end
+		if type(saved.index) == "table" then
+			for k, v in saved.index do
+				if v == true and type(k) == "string" then
+					data.index[k] = true
+				end
+			end
+		end
+		if type(saved.settings) == "table" then
+			for k, v in saved.settings do
+				if type(v) == "boolean" and data.settings[k] ~= nil then
+					data.settings[k] = v
+				end
+			end
+		end
+		data.tutorialDone = saved.tutorialDone == true
 	end
 
 	profiles[player] = data
 	setupLeaderstats(player)
-	Data.refresh(player)
+	Data.refreshFull(player)
 	return data
 end
 
@@ -105,6 +133,10 @@ function Data.save(player: Player, items: { any }?)
 		cash = data.cash,
 		rebirths = data.rebirths,
 		items = data.items,
+		upgrades = data.upgrades,
+		index = data.index,
+		settings = data.settings,
+		tutorialDone = data.tutorialDone,
 		savedAt = os.time(),
 	}
 	for attempt = 1, 3 do
@@ -127,11 +159,129 @@ function Data.remove(player: Player)
 	profiles[player] = nil
 end
 
-function Data.multiplier(player: Player): number
+-- Upgrades, passes and bonuses ------------------------------------------------------
+
+function Data.upgradeLevel(player: Player, key: string): number
 	local data = profiles[player]
-	return if data then Config.multiplier(data.rebirths) else 1
+	return if data then (data.upgrades[key] or 0) else 0
 end
 
+function Data.hasPass(player: Player, key: string): boolean
+	local data = profiles[player]
+	return data ~= nil and data.passes[key] == true
+end
+
+function Data.floors(player: Player): number
+	local data = profiles[player]
+	return if data then math.min(data.rebirths, Config.MAX_REBIRTHS) else 0
+end
+
+function Data.indexComplete(player: Player): boolean
+	local data = profiles[player]
+	if not data then
+		return false
+	end
+	local found = {}
+	for k in data.index do
+		local id = string.match(k, "^([^|]+)")
+		if id then
+			found[id] = true
+		end
+	end
+	for _, id in Config.ItemOrder do
+		if not found[id] then
+			return false
+		end
+	end
+	return true
+end
+
+-- Total income multiplier (events are applied separately by Plots).
+function Data.multiplier(player: Player): number
+	local data = profiles[player]
+	if not data then
+		return 1
+	end
+	local mult = Config.multiplier(data.rebirths)
+	mult *= 1 + 0.1 * (data.upgrades.Income or 0)
+	if data.passes.DoubleCash then
+		mult *= 2
+	end
+	if data.passes.VIP then
+		mult *= 1.25
+	end
+	if Data.indexComplete(player) then
+		mult *= 1 + Config.INDEX_COMPLETE_BONUS
+	end
+	return mult
+end
+
+function Data.walkSpeed(player: Player): number
+	local speed = Config.NORMAL_WALKSPEED + Data.upgradeLevel(player, "Speed")
+	if Data.hasPass(player, "FastWalk") then
+		speed += 6
+	end
+	return speed
+end
+
+function Data.carrySpeed(player: Player): number
+	return Config.CARRY_WALKSPEED + 1.5 * Data.upgradeLevel(player, "Carry")
+end
+
+function Data.lockDuration(player: Player): number
+	return Config.LOCK_DURATION + 5 * Data.upgradeLevel(player, "Lock")
+end
+
+function Data.bonkRange(player: Player): number
+	return Config.BONK_RANGE + 2 * Data.upgradeLevel(player, "Bat")
+end
+
+-- Index: remember every item + mutation a player has owned.
+-- Returns true the first time they get it.
+function Data.discover(player: Player, itemId: string, mutation: string): boolean
+	local data = profiles[player]
+	if not data then
+		return false
+	end
+	local k = itemId .. "|" .. (mutation or "None")
+	if data.index[k] then
+		return false
+	end
+	data.index[k] = true
+	Data.refreshFull(player)
+	return true
+end
+
+-- Everything the client shows: call after rebirths, upgrades, passes, index changes.
+function Data.refreshFull(player: Player)
+	local data = profiles[player]
+	if not data then
+		return
+	end
+	player:SetAttribute("Multiplier", math.floor(Data.multiplier(player) * 100) / 100)
+	player:SetAttribute("RebirthCost", Config.rebirthCost(data.rebirths))
+	player:SetAttribute("MaxRebirths", Config.MAX_REBIRTHS)
+
+	local indexKeys = {}
+	for k in data.index do
+		table.insert(indexKeys, k)
+	end
+	player:SetAttribute("IndexJson", HttpService:JSONEncode(indexKeys))
+	player:SetAttribute("UpgradesJson", HttpService:JSONEncode(data.upgrades))
+	player:SetAttribute("SettingsJson", HttpService:JSONEncode(data.settings))
+	local passList = {}
+	for k, v in data.passes do
+		if v then
+			table.insert(passList, k)
+		end
+	end
+	player:SetAttribute("PassesJson", HttpService:JSONEncode(passList))
+	player:SetAttribute("VIP", data.passes.VIP == true)
+	player:SetAttribute("TutorialDone", data.tutorialDone)
+	Data.refresh(player)
+end
+
+-- Cheap update for cash changes (runs very often).
 function Data.refresh(player: Player)
 	local data = profiles[player]
 	if not data then
@@ -139,8 +289,6 @@ function Data.refresh(player: Player)
 	end
 	player:SetAttribute("Cash", data.cash)
 	player:SetAttribute("Rebirths", data.rebirths)
-	player:SetAttribute("Multiplier", Config.multiplier(data.rebirths))
-	player:SetAttribute("RebirthCost", Config.rebirthCost(data.rebirths))
 
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then

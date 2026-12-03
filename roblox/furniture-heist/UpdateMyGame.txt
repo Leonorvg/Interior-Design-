@@ -1,0 +1,99 @@
+============================================================
+UPDATE "STEAL A FURNITURE" - THE BIG UPDATE
+(floors, shop, crates, index, trading, settings, tutorial,
+ more furniture, more events, more admin commands)
+============================================================
+
+You only copy ONE line. It downloads all the new scripts by itself.
+
+STEP 1 - Open your game
+  1. Open Roblox Studio on the laptop and open your game.
+  2. If the game is running, press Stop.
+
+STEP 2 - Open the Command Bar
+  1. Click the VIEW tab at the top.
+  2. Click "Command Bar". A long empty box appears at the bottom.
+
+STEP 3 - Paste the line and press Enter
+  Copy this whole line (it is ONE long line) and paste it into the
+  Command Bar, then press Enter:
+
+local H=game:GetService("HttpService") local was=H.HttpEnabled H.HttpEnabled=true local ok,src=pcall(H.GetAsync,H,"https://raw.githubusercontent.com/leonorvg/interior-design-/refs/heads/claude/festive-clarke-haskxv/roblox/furniture-heist/PasteIntoStudio.lua",true) H.HttpEnabled=was if ok then loadstring(src)() else warn("Download failed: "..tostring(src)) end
+
+  After a few seconds the Output window says:
+      ✅ Furniture Heist updated!
+
+STEP 4 - Test and publish
+  1. Press Play and try it out.
+  2. Press Stop, then File > Publish to Roblox.
+  Done! Your friends get the update next time they join.
+
+If it says "loadstring is not available", use this line instead:
+
+local H=game:GetService("HttpService") local was=H.HttpEnabled H.HttpEnabled=true local m=Instance.new("ModuleScript") m.Source="return function() "..H:GetAsync("https://raw.githubusercontent.com/leonorvg/interior-design-/refs/heads/claude/festive-clarke-haskxv/roblox/furniture-heist/PasteIntoStudio.lua",true).." end" H.HttpEnabled=was require(m)()
+
+------------------------------------------------------------
+WHAT'S NEW
+------------------------------------------------------------
+- FLOORS: every rebirth adds a new floor to your room (10 more slots).
+  Max rebirth is 25 = 26 floors! Blue UP pad / orange DOWN pad = elevator.
+- SHOP button: Upgrades (walk speed, income, longer lock, bonk power,
+  sneaky thief), Lucky Crates (Basic, Golden, Cosmic) and Game Passes.
+- INDEX button: every furniture you ever owned. New ones give bonus cash.
+  Find ALL of them for +25% income forever.
+- TRADE button: trade furniture with other players (both press Ready).
+- SETTINGS button: music, sounds, effects, name tags on/off.
+- TUTORIAL for new players with an arrow showing where to go.
+- 10 new furniture: Potted Cactus, Mini Fridge, Arcade Machine,
+  Disco Ball, Jukebox, Popcorn Machine, Waterfall Wall, Dragon Egg Lamp,
+  Black Hole Beanbag, Rainbow Unicorn Bed.
+- 4 new events: Money Rain, Double Income, Speed Frenzy, Secret Storm.
+- Leaderboards are included (Money, Rebirths, Time Played).
+
+------------------------------------------------------------
+NEW ADMIN COMMANDS (type in chat)
+------------------------------------------------------------
+  /cmds                    show all commands
+  /give 1m                 give yourself money
+  /give item UnicornBed    give yourself furniture
+  /give rebirth 5          give rebirths (gives floors too!)
+  /give pass VIP           try a Game Pass perk
+  /fly                     fly on/off
+  /speed 60                super speed (/speed off to stop)
+  /tp Name   /bring Name   teleport
+  /announce Hello!         big message on everyone's screen
+  /kick Name               kick someone
+  /reset Name              wipe someone's progress (careful!)
+  /event Money Rain        start an event
+
+If the game is on your BROTHER'S account, the commands only work for
+him (and for everyone while testing in Studio). To add yourself:
+  ServerScriptService > Server > Admin, find the line
+      local ADMINS = {}
+  and change it to (with YOUR Roblox username):
+      local ADMINS = { "YourUsername" }
+  You have to do this again after each update.
+
+------------------------------------------------------------
+OPTIONAL: SELL GAME PASSES FOR ROBUX
+------------------------------------------------------------
+  1. Go to create.roblox.com > your game > Monetization > Passes.
+  2. Create a pass (example: "2x Cash"), give it a picture and turn on
+     "Item for sale" with a price.
+  3. Copy the pass ID (the number on the pass page).
+  4. In Studio: ReplicatedStorage > Shared > Config. Find:
+         DoubleCash = { id = 0, ...
+     and replace the 0 with your number. Same for VIP, FastWalk,
+     LuckyCrates. Passes with id 0 show "Coming soon".
+
+------------------------------------------------------------
+OPTIONAL: ADD MUSIC
+------------------------------------------------------------
+  1. In Studio open the Toolbox (View > Toolbox) > Audio.
+  2. Find a song you like, right-click it > Copy Asset ID.
+  3. In ReplicatedStorage > Shared > Config find:
+         Config.MUSIC = {}
+     and put the numbers inside, like:
+         Config.MUSIC = { 1234567890, 9876543210 }
+  Note: re-running the update line replaces Config, so do these
+  edits again afterwards (or tell me your IDs and I'll put them in).

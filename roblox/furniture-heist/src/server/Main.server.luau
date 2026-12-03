@@ -15,6 +15,8 @@ local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
 local Decor = require(script.Parent.Decor)
 local Admin = require(script.Parent.Admin)
+local Shop = require(script.Parent.Shop)
+local Trade = require(script.Parent.Trade)
 
 -- We spawn characters ourselves, once each player's room is ready.
 Players.CharacterAutoLoads = false
@@ -75,6 +77,8 @@ Combat.init(notify, fx)
 
 Conveyor.start(notify, fx)
 Admin.init(notify)
+Shop.init(notify, fx)
+Trade.init(notify)
 
 -- Players -------------------------------------------------------------------------
 
@@ -83,7 +87,7 @@ local function onCharacter(player: Player, character: Model)
 	if not humanoid then
 		return
 	end
-	humanoid.WalkSpeed = Config.NORMAL_WALKSPEED
+	Plots.applySpeed(player)
 	humanoid.Died:Connect(function()
 		Plots.dropCarry(player, "died")
 		task.delay(Players.RespawnTime, function()
@@ -107,6 +111,7 @@ local function onPlayerAdded(player: Player)
 	if not player.Parent then
 		return
 	end
+	Shop.checkPasses(player)
 	local ps = Plots.claim(player, data.items)
 	if ps then
 		player.RespawnLocation = ps.plot.spawn
@@ -193,16 +198,22 @@ rebirthRemote.OnServerInvoke = function(player: Player)
 	if Plots.isCarrying(player) then
 		return false, "You can't rebirth while carrying loot!"
 	end
+	if data.rebirths >= Config.MAX_REBIRTHS then
+		return false, "You're at MAX rebirth (" .. Config.MAX_REBIRTHS .. ")! 👑"
+	end
 
+	Trade.cancelFor(player)
 	data.rebirths += 1
 	data.cash = Config.START_CASH
 	Plots.clearItems(player)
-	Data.refresh(player)
+	Data.refreshFull(player)
+	Plots.setFloors(player, Data.floors(player))
 	fx(player, "rebirth", nil, nil)
 
 	local mult = Config.multiplier(data.rebirths)
-	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income.", GOLD)
-	return true, "Rebirthed! Income is now x" .. mult
+	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income and got Floor " .. (data.rebirths + 1) .. "!", GOLD)
+	return true, "Rebirthed! Income x" .. mult .. " and a new floor — use the blue UP pad in your room!"
+
 end
 
 -- Loops ---------------------------------------------------------------------------

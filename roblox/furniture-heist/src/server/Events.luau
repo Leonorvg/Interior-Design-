@@ -8,11 +8,14 @@ local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Players = game:GetService("Players")
+
 local Config = require(ReplicatedStorage.Shared.Config)
+local Data = require(script.Parent.Data)
 
 local Events = {}
 
-local DEFAULT_MODS = { mutBoost = {}, luck = 1, priceMult = 1, spawnMult = 1 }
+local DEFAULT_MODS = { mutBoost = {}, luck = 1, priceMult = 1, spawnMult = 1, incomeMult = 1, speedBonus = 0, secretLuck = 1 }
 local current = nil
 local activeToken = nil
 local notify: (Player?, string, Color3?) -> () = function() end
@@ -28,6 +31,9 @@ function Events.mods()
 			luck = m.luck or 1,
 			priceMult = m.priceMult or 1,
 			spawnMult = m.spawnMult or 1,
+			incomeMult = m.incomeMult or 1,
+			speedBonus = m.speedBonus or 0,
+			secretLuck = m.secretLuck or 1,
 		}
 	end
 	return DEFAULT_MODS
@@ -72,6 +78,54 @@ local function spawnMeteor()
 	Debris:AddItem(meteor, 3)
 end
 
+-- Money Rain: cash bills fall around the map; touch one to grab it.
+local function spawnCash()
+	local target = Vector3.new(math.random(-90, 90), 0.6, math.random(-150, 150))
+	local bill = Instance.new("Part")
+	bill.Name = "CashBill"
+	bill.Size = Vector3.new(2.4, 0.3, 1.2)
+	bill.Color = Color3.fromRGB(90, 220, 110)
+	bill.Material = Enum.Material.Neon
+	bill.Anchored = true
+	bill.CanCollide = false
+	bill.CanQuery = false
+	bill.CFrame = CFrame.new(target + Vector3.new(0, 70, 0)) * CFrame.Angles(0, math.random() * 6, 0)
+	local label = Instance.new("BillboardGui")
+	label.Size = UDim2.fromOffset(40, 40)
+	label.StudsOffset = Vector3.new(0, 1.5, 0)
+	label.MaxDistance = 80
+	label.Parent = bill
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Text = "💵"
+	text.TextScaled = true
+	text.Parent = label
+	bill.Parent = workspace
+
+	TweenService:Create(bill, TweenInfo.new(2.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		CFrame = CFrame.new(target) * CFrame.Angles(0, math.random() * 6, 0),
+	}):Play()
+
+	local taken = false
+	bill.Touched:Connect(function(hit)
+		if taken then
+			return
+		end
+		local model = hit:FindFirstAncestorOfClass("Model")
+		local player = model and Players:GetPlayerFromCharacter(model)
+		if player then
+			taken = true
+			local rate = player:GetAttribute("IncomeRate") or 0
+			local amount = math.floor(math.max(250, rate * 10))
+			Data.addCash(player, amount)
+			notify(player, "💵 +" .. Config.money(amount), Color3.fromRGB(110, 255, 130))
+			bill:Destroy()
+		end
+	end)
+	Debris:AddItem(bill, 14)
+end
+
 local function runEvent(ev)
 	local token = {}
 	activeToken = token
@@ -96,6 +150,10 @@ local function runEvent(ev)
 			Lighting.Ambient = Color3.fromHSV(hue, 0.75, 0.75)
 		elseif ev.effect == "meteors" then
 			spawnMeteor()
+		elseif ev.effect == "moneyrain" then
+			for _ = 1, 2 do
+				spawnCash()
+			end
 		end
 		task.wait(0.4)
 	end

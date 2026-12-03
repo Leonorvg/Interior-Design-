@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Data = require(script.Parent.Data)
 local ItemBuilder = require(script.Parent.ItemBuilder)
 local World = require(script.Parent.World)
+local Events = require(script.Parent.Events)
 
 local Plots = {}
 
@@ -45,12 +46,30 @@ local function liveRoot(player: Player): BasePart?
 	return char:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
-local function setWalkSpeed(player: Player, speed: number)
+-- Walk speed comes from upgrades, passes, events, carrying loot and /speed.
+function Plots.applySpeed(player: Player)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.WalkSpeed = speed
+	if not hum then
+		return
 	end
+	local bonus = Events.mods().speedBonus or 0
+	local adminSpeed = player:GetAttribute("AdminSpeed")
+	local target
+	if type(adminSpeed) == "number" then
+		target = adminSpeed
+	elseif carries[player] then
+		target = Data.carrySpeed(player) + bonus * 0.5
+	else
+		target = Data.walkSpeed(player) + bonus
+	end
+	if hum.WalkSpeed ~= target then
+		hum.WalkSpeed = target
+	end
+end
+
+local function setWalkSpeed(player: Player, _speed: number?)
+	Plots.applySpeed(player)
 end
 
 local function isLocked(ps): boolean
@@ -64,7 +83,7 @@ function Plots.freeSlot(player: Player): number?
 	if not ps then
 		return nil
 	end
-	for i = 1, Config.SLOTS_PER_PLOT do
+	for i = 1, #ps.plot.slots do
 		if ps.slots[i] == nil then
 			return i
 		end
@@ -78,7 +97,7 @@ function Plots.freeSlotCount(player: Player): number
 		return 0
 	end
 	local n = 0
-	for i = 1, Config.SLOTS_PER_PLOT do
+	for i = 1, #ps.plot.slots do
 		if ps.slots[i] == nil then
 			n += 1
 		end
@@ -134,9 +153,21 @@ local function spawnSlotModel(ps, index: number)
 	slot.model = model
 end
 
-local function setSlot(ps, index: number, itemId: string, mut: string)
+local function setSlot(ps, index: number, itemId: string, mut: string, silent: boolean?)
 	ps.slots[index] = { itemId = itemId, mut = mut, stored = 0, stolen = false, model = nil }
 	spawnSlotModel(ps, index)
+
+	-- Index: first time owning this item + mutation gives a cash reward
+	local player = ps.player
+	if Data.discover(player, itemId, mut) and not silent then
+		local reward = math.max(10, math.floor(Config.itemPrice(itemId, mut) * Config.INDEX_REWARD_RATE))
+		Data.addCash(player, reward)
+		notify(player, "📖 New in your Index: " .. Config.itemLabel(itemId, mut) .. "! +" .. Config.money(reward), Color3.fromRGB(150, 200, 255))
+		if Data.indexComplete(player) and not ps.indexAnnounced then
+			ps.indexAnnounced = true
+			notify(nil, "🏆 " .. player.DisplayName .. " found EVERY piece of furniture! (+25% income)", GOLD)
+		end
+	end
 end
 
 local function clearSlot(ps, index: number)
@@ -156,7 +187,43 @@ function Plots.addItem(player: Player, itemId: string, mut: string): boolean
 	end
 	setSlot(ps, index, itemId, mut)
 	fx(player, "buy", ps.plot.slots[index].pad.Position, Config.Items[itemId].rarity)
+	Plots.tutorialEvent(player, "arrived", index)
 	return true
+end
+
+-- Trading helpers ------------------------------------------------------------------
+
+-- Every item in a player's room: { {slot, id, mut}, ... }
+function Plots.inventory(player: Player): { any }
+	local ps = owners[player]
+	local list = {}
+	if not ps then
+		return list
+	end
+	for i = 1, #ps.plot.slots do
+		local slot = ps.slots[i]
+		if slot and not slot.stolen then
+			table.insert(list, { slot = i, id = slot.itemId, mut = slot.mut })
+		end
+	end
+	return list
+end
+
+-- The item in a slot, if it's there and not being stolen right now.
+function Plots.slotItem(player: Player, index: number): (string?, string?)
+	local ps = owners[player]
+	local slot = ps and ps.slots[index]
+	if slot and not slot.stolen then
+		return slot.itemId, slot.mut
+	end
+	return nil, nil
+end
+
+function Plots.removeSlot(player: Player, index: number)
+	local ps = owners[player]
+	if ps and ps.slots[index] then
+		clearSlot(ps, index)
+	end
 end
 
 -- Claim / release ---------------------------------------------------------------
@@ -178,21 +245,142 @@ function Plots.claim(player: Player, savedItems: { any })
 	local ps = { player = player, plot = plot, slots = {}, lockedUntil = 0 }
 	owners[player] = ps
 	player:SetAttribute("PlotId", plot.model.Name)
+	Plots.setFloors(player, Data.floors(player))
 
 	for _, entry in savedItems do
 		if type(entry) == "table" and Config.Items[entry.id] then
 			local mut = if Config.Mutations[entry.mut] then entry.mut else "None"
 			local index = tonumber(entry.slot)
-			if not index or index < 1 or index > Config.SLOTS_PER_PLOT or ps.slots[index] then
+			if not index or index < 1 or index > #ps.plot.slots or ps.slots[index] then
 				index = Plots.freeSlot(player)
 			end
 			if index then
-				setSlot(ps, index, entry.id, mut)
+				setSlot(ps, index, entry.id, mut, true)
 			end
 		end
 	end
 
+	-- Tutorial for brand new players
+	local data = Data.get(player)
+	if data and not data.tutorialDone and (#savedItems > 0 or data.rebirths > 0) then
+		data.tutorialDone = true -- returning player from before the tutorial existed
+		player:SetAttribute("TutorialDone", true)
+	end
+	if data and not data.tutorialDone then
+		Plots.setTutorial(player, 1)
+	end
+
 	return ps
+end
+
+-- Floors: one extra floor (10 more slots) per rebirth ---------------------------------
+
+local elevatorCooldown: { [Player]: number } = {}
+
+local function wireCollect(plot, index: number)
+	plot.slots[index].collect.Touched:Connect(function(hit)
+		local player = playerFromHit(hit)
+		local ps = player and owners[player]
+		if ps and ps.plot == plot then
+			Plots.collect(ps, index)
+		end
+	end)
+end
+
+local function wireElevator(plot, pad: BasePart)
+	pad.Touched:Connect(function(hit)
+		local player = playerFromHit(hit)
+		if not player then
+			return
+		end
+		local t = os.clock()
+		if t - (elevatorCooldown[player] or 0) < 1 then
+			return
+		end
+		local target = pad:GetAttribute("TargetFloor")
+		local char = player.Character
+		if type(target) == "number" and char and (target == 0 or plot.floors[target]) then
+			elevatorCooldown[player] = t
+			char:PivotTo(World.elevatorArrival(plot, target))
+		end
+	end)
+end
+
+function Plots.setFloors(player: Player, count: number)
+	local ps = owners[player]
+	if not ps then
+		return
+	end
+	local plot = ps.plot
+	count = math.clamp(count, 0, Config.MAX_REBIRTHS)
+	for level = #plot.floors + 1, count do
+		local firstNew = #plot.slots + 1
+		local pads = World.buildFloor(plot, level)
+		table.insert(pads, World.buildUpPad(plot, level))
+		for i = firstNew, #plot.slots do
+			wireCollect(plot, i)
+		end
+		for _, pad in pads do
+			wireElevator(plot, pad)
+		end
+	end
+	player:SetAttribute("Floors", #plot.floors + 1)
+end
+
+-- Admin /reset: remove every upper floor.
+function Plots.resetFloors(player: Player)
+	local ps = owners[player]
+	if ps then
+		World.clearFloors(ps.plot)
+		player:SetAttribute("Floors", 1)
+	end
+end
+
+-- Tutorial ------------------------------------------------------------------------------
+
+function Plots.setTutorial(player: Player, step: number?)
+	local ps = owners[player]
+	player:SetAttribute("TutorialStep", step)
+	if not step or not ps then
+		player:SetAttribute("TutorialTarget", nil)
+		return
+	end
+	local plot = ps.plot
+	if step == 1 then
+		player:SetAttribute("TutorialTarget", Vector3.new(0, 4, plot.cf.Position.Z))
+	elseif step == 3 then
+		player:SetAttribute("TutorialTarget", plot.lockPad.Position + Vector3.new(0, 2, 0))
+	end
+end
+
+function Plots.finishTutorial(player: Player, skipped: boolean?)
+	local data = Data.get(player)
+	if not data or data.tutorialDone then
+		return
+	end
+	data.tutorialDone = true
+	Plots.setTutorial(player, nil)
+	player:SetAttribute("TutorialDone", true)
+	if not skipped then
+		Data.addCash(player, 500)
+		notify(player, "🎓 Tutorial complete! Here's $500. Now go get rich!", GOLD)
+	end
+end
+
+function Plots.tutorialEvent(player: Player, event: string, index: number?)
+	local step = player:GetAttribute("TutorialStep")
+	local ps = owners[player]
+	if not step or not ps then
+		return
+	end
+	if step == 1 and event == "arrived" and index then
+		Plots.setTutorial(player, 2)
+		player:SetAttribute("TutorialTarget", ps.plot.slots[index].collect.Position + Vector3.new(0, 2, 0))
+	elseif step == 2 and event == "collected" then
+		Plots.setTutorial(player, 3)
+	elseif step == 3 and event == "locked" then
+		Plots.finishTutorial(player)
+	end
 end
 
 function Plots.serialize(player: Player): { any }
@@ -201,7 +389,7 @@ function Plots.serialize(player: Player): { any }
 	if not ps then
 		return list
 	end
-	for i = 1, Config.SLOTS_PER_PLOT do
+	for i = 1, #ps.plot.slots do
 		local slot = ps.slots[i]
 		if slot and not slot.stolen then
 			table.insert(list, { id = slot.itemId, mut = slot.mut, slot = i })
@@ -216,7 +404,7 @@ local function cancelHeistsAgainst(ps)
 		if carry.victimPs == ps then
 			carries[thief] = nil
 			carry.model:Destroy()
-			setWalkSpeed(thief, Config.NORMAL_WALKSPEED)
+			setWalkSpeed(thief)
 			thief:SetAttribute("Carrying", nil)
 			notify(thief, "The owner is gone — the item vanished!", RED)
 		end
@@ -229,7 +417,7 @@ function Plots.clearItems(player: Player)
 		return
 	end
 	cancelHeistsAgainst(ps)
-	for i = 1, Config.SLOTS_PER_PLOT do
+	for i = 1, #ps.plot.slots do
 		clearSlot(ps, i)
 	end
 end
@@ -242,6 +430,7 @@ function Plots.release(player: Player)
 	end
 	Plots.clearItems(player)
 	local plot = ps.plot
+	World.clearFloors(plot)
 	plot.owner = nil
 	plot.signLabel.Text = "Empty Room"
 	plot.model:SetAttribute("Locked", false)
@@ -249,6 +438,7 @@ function Plots.release(player: Player)
 	plot.lockLabel.Text = "🔒 LOCK BASE"
 	owners[player] = nil
 	fullWarned[player] = nil
+	elevatorCooldown[player] = nil
 	if player.RespawnLocation == plot.spawn then
 		player.RespawnLocation = nil
 	end
@@ -363,7 +553,7 @@ function Plots.trySteal(thief: Player, ps, index: number, model: Model)
 		model = carried,
 	}
 	thief:SetAttribute("Carrying", label)
-	setWalkSpeed(thief, Config.CARRY_WALKSPEED)
+	setWalkSpeed(thief)
 
 	fx(ps.player, "alarm", nil, nil)
 	notify(ps.player, "⚠ " .. thief.DisplayName .. " is stealing your " .. label .. "! Bonk them!", RED)
@@ -378,7 +568,7 @@ function Plots.dropCarry(thief: Player, reason: string?)
 	carries[thief] = nil
 	carry.model:Destroy()
 	thief:SetAttribute("Carrying", nil)
-	setWalkSpeed(thief, Config.NORMAL_WALKSPEED)
+	setWalkSpeed(thief)
 
 	local ps = carry.victimPs
 	local slot = ps.slots[carry.index]
@@ -408,7 +598,7 @@ local function deliver(thief: Player, carry)
 	carries[thief] = nil
 	carry.model:Destroy()
 	thief:SetAttribute("Carrying", nil)
-	setWalkSpeed(thief, Config.NORMAL_WALKSPEED)
+	setWalkSpeed(thief)
 
 	local vps = carry.victimPs
 	local vslot = vps.slots[carry.index]
@@ -426,9 +616,9 @@ end
 
 function Plots.tick(dt: number)
 	for player, ps in owners do
-		local mult = Data.multiplier(player)
+		local mult = Data.multiplier(player) * (Events.mods().incomeMult or 1)
 		local rate = 0
-		for i = 1, Config.SLOTS_PER_PLOT do
+		for i = 1, #ps.plot.slots do
 			local slot = ps.slots[i]
 			if slot and not slot.stolen then
 				local income = Config.itemIncome(slot.itemId, slot.mut) * mult
@@ -441,7 +631,7 @@ function Plots.tick(dt: number)
 	end
 end
 
-local function collect(ps, index: number)
+function Plots.collect(ps, index: number)
 	local slot = ps.slots[index]
 	if not slot or slot.stored < 1 then
 		return
@@ -451,6 +641,7 @@ local function collect(ps, index: number)
 	Data.addCash(ps.player, amount)
 	fx(ps.player, "cash", amount, ps.plot.slots[index].collect.Position)
 	ps.plot.slots[index].label.Text = Config.money(slot.stored)
+	Plots.tutorialEvent(ps.player, "collected")
 end
 
 local function updateLocksAndHeists()
@@ -481,6 +672,10 @@ local function updateLocksAndHeists()
 		end
 	end
 
+	for _, player in Players:GetPlayers() do
+		Plots.applySpeed(player)
+	end
+
 	for thief, carry in carries do
 		local root = liveRoot(thief)
 		local tps = owners[thief]
@@ -498,23 +693,19 @@ function Plots.init(plots, notifyFn, fxFn)
 	fx = fxFn
 
 	for _, plot in plotList do
-		for index, slotParts in plot.slots do
-			slotParts.collect.Touched:Connect(function(hit)
-				local player = playerFromHit(hit)
-				local ps = player and owners[player]
-				if ps and ps.plot == plot then
-					collect(ps, index)
-				end
-			end)
+		for index in plot.slots do
+			wireCollect(plot, index)
 		end
 
 		plot.lockPad.Touched:Connect(function(hit)
 			local player = playerFromHit(hit)
 			local ps = player and owners[player]
 			if ps and ps.plot == plot and not isLocked(ps) then
-				ps.lockedUntil = now() + Config.LOCK_DURATION
-				notify(player, ("Base locked for %d seconds!"):format(Config.LOCK_DURATION), GREEN)
+				local duration = Data.lockDuration(player)
+				ps.lockedUntil = now() + duration
+				notify(player, ("Base locked for %d seconds!"):format(duration), GREEN)
 				updateLocksAndHeists()
+				Plots.tutorialEvent(player, "locked")
 			end
 		end)
 	end

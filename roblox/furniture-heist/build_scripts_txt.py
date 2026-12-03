@@ -19,7 +19,10 @@ ORDER = [
     ("src/server/Combat.luau", "ModuleScript", "Combat", SERVER),
     ("src/server/Data.luau", "ModuleScript", "Data", SERVER),
     ("src/server/ItemBuilder.luau", "ModuleScript", "ItemBuilder", SERVER),
+    ("src/server/Shop.luau", "ModuleScript", "Shop", SERVER),
+    ("src/server/Trade.luau", "ModuleScript", "Trade", SERVER),
     ("src/client/Main.client.luau", "LocalScript", "Main", "StarterPlayer > StarterPlayerScripts"),
+    ("src/client/Panels.client.luau", "LocalScript", "Panels", "StarterPlayer > StarterPlayerScripts"),
 ]
 n = len(ORDER)
 bar = "=" * 70

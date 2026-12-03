@@ -82,66 +82,55 @@ local function surfaceText(adornee: BasePart, text: string, color: Color3, bg: C
 	return label
 end
 
-local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3)
-	local model = Instance.new("Model")
-	model.Name = "Plot" .. id
-	model:SetAttribute("Locked", false)
-	model:SetAttribute("Accent", color)
+local GLASS = Color3.fromRGB(190, 225, 255)
+local FLOOR_HEIGHT = 11.3 -- keep in sync with Config.FLOOR_HEIGHT
+local SLOTS_PER_FLOOR = 10
 
-	local wallColor = color
-	local trim = color:Lerp(Color3.new(1, 1, 1), 0.5)
-
-	part(model, Vector3.new(PLOT_HALF_X * 2, 1, PLOT_HALF_Z * 2), cf * CFrame.new(0, -0.5, 0), Color3.fromRGB(225, 200, 170), Enum.Material.WoodPlanks)
-
-	-- Walls (front wall has a 14-stud doorway facing the conveyor)
-	-- Back and side walls have a band of windows between y = 4 and y = 8.
-	local glass = Color3.fromRGB(190, 225, 255)
-	local function windowWall(length: number, alongX: boolean, offset: number, pillars: { number }, pillarWidth: number, windows: { number }, windowWidth: number)
-		local function place(size: Vector3, along: number, y: number, c: Color3, mat: Enum.Material?, props: { [string]: any }?)
-			local pos = if alongX then Vector3.new(along, y, offset) else Vector3.new(offset, y, along)
-			local sz = if alongX then size else Vector3.new(size.Z, size.Y, size.X)
-			return part(model, sz, cf * CFrame.new(pos), c, mat, props)
-		end
-		place(Vector3.new(length, 4, 1), 0, 2, wallColor)
-		place(Vector3.new(length, 2, 1), 0, 9, wallColor)
-		for _, at in pillars do
-			place(Vector3.new(pillarWidth, 4, 1), at, 6, wallColor)
-		end
-		for _, at in windows do
-			place(Vector3.new(windowWidth, 4, 0.3), at, 6, glass, Enum.Material.Glass, { Transparency = 0.55 })
-			place(Vector3.new(windowWidth, 0.3, 1.6), at, 4.1, trim)
-		end
+-- A wall with a band of windows between y = 4 and y = 8 (relative to `cf`).
+local function windowWall(model: Instance, cf: CFrame, wallColor: Color3, trim: Color3, length: number, alongX: boolean, offset: number, pillars: { number }, pillarWidth: number, windows: { number }, windowWidth: number)
+	local function place(size: Vector3, along: number, y: number, c: Color3, mat: Enum.Material?, props: { [string]: any }?)
+		local pos = if alongX then Vector3.new(along, y, offset) else Vector3.new(offset, y, along)
+		local sz = if alongX then size else Vector3.new(size.Z, size.Y, size.X)
+		return part(model, sz, cf * CFrame.new(pos), c, mat, props)
 	end
-	windowWall(56, true, 29.5, { -25.5, -8.5, 8.5, 25.5 }, 5, { -17, 0, 17 }, 12)
-	windowWall(60, false, -27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
-	windowWall(60, false, 27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
-	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(-17.5, 5, -29.5), wallColor)
-	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(17.5, 5, -29.5), wallColor)
-	-- Trim along the top of the walls
+	place(Vector3.new(length, 4, 1), 0, 2, wallColor)
+	place(Vector3.new(length, 2, 1), 0, 9, wallColor)
+	for _, at in pillars do
+		place(Vector3.new(pillarWidth, 4, 1), at, 6, wallColor)
+	end
+	for _, at in windows do
+		place(Vector3.new(windowWidth, 4, 0.3), at, 6, GLASS, Enum.Material.Glass, { Transparency = 0.55 })
+		place(Vector3.new(windowWidth, 0.3, 1.6), at, 4.1, trim)
+	end
+end
+
+-- Back + side walls, wall trim and the roof with a skylight. `cf` is the floor's origin.
+local function shell(model: Instance, cf: CFrame, color: Color3, wallColor: Color3, trim: Color3)
+	windowWall(model, cf, wallColor, trim, 56, true, 29.5, { -25.5, -8.5, 8.5, 25.5 }, 5, { -17, 0, 17 }, 12)
+	windowWall(model, cf, wallColor, trim, 60, false, -27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
+	windowWall(model, cf, wallColor, trim, 60, false, 27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
 	part(model, Vector3.new(57, 0.6, 1.4), cf * CFrame.new(0, 10.3, 29.5), trim)
 	part(model, Vector3.new(1.4, 0.6, 61), cf * CFrame.new(-27.5, 10.3, 0), trim)
 	part(model, Vector3.new(1.4, 0.6, 61), cf * CFrame.new(27.5, 10.3, 0), trim)
 
-	-- Sign above the door
-	local sign = part(model, Vector3.new(16, 3.2, 1), cf * CFrame.new(0, 11.8, -29.5), Color3.fromRGB(40, 35, 55))
-	local signLabel = surfaceText(sign, "Empty Room", Color3.new(1, 1, 1), Color3.fromRGB(40, 35, 55))
-
-	-- Laser barrier shown while the base is locked
-	local barrier = part(model, Vector3.new(14, 10, 0.4), cf * CFrame.new(0, 5, -29.5), Color3.fromRGB(255, 40, 70), Enum.Material.Neon, {
-		CanCollide = false,
-		CanTouch = false,
-		CanQuery = false,
-		Transparency = 1,
-		Name = "Barrier",
+	local roofColor = color:Lerp(Color3.fromRGB(60, 50, 70), 0.55)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(-20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, -22.75), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, 22.75), roofColor)
+	part(model, Vector3.new(24, 0.3, 30), cf * CFrame.new(0, 10.9, 0), GLASS, Enum.Material.Glass, {
+		Transparency = 0.6,
+		Name = "Skylight",
 	})
+end
 
-	-- Display slots with a collect button behind each one
-	local slots = {}
+-- 10 display pads with a collect button in front of each one.
+local function buildSlots(model: Instance, cf: CFrame, color: Color3, firstIndex: number, slots)
 	local xs = { -20, -10, 0, 10, 20 }
 	local rows = { -6, 12 }
 	for r, z in rows do
 		for c, x in xs do
-			local index = (r - 1) * #xs + c
+			local index = firstIndex + (r - 1) * #xs + c - 1
 			part(model, Vector3.new(8.8, 0.3, 8.8), cf * CFrame.new(x, 0.15, z), color:Lerp(Color3.new(0, 0, 0), 0.25))
 			local pad = part(model, Vector3.new(8, 0.4, 8), cf * CFrame.new(x, 0.2, z), Color3.fromRGB(250, 245, 235), Enum.Material.Marble, {
 				Name = "Slot" .. index,
@@ -154,6 +143,113 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 			slots[index] = { pad = pad, collect = collect, label = label }
 		end
 	end
+end
+
+-- Elevator pads: step on one to go up or down a floor.
+local function elevatorPad(model: Instance, cf: CFrame, x: number, up: boolean, target: number)
+	local pad = part(model, Vector3.new(5, 0.4, 5), cf * CFrame.new(x, 0.2, -24), if up then Color3.fromRGB(90, 200, 255) else Color3.fromRGB(255, 170, 80), Enum.Material.Neon, {
+		Name = if up then "ElevatorUp" else "ElevatorDown",
+		Transparency = 0.2,
+	})
+	pad:SetAttribute("TargetFloor", target)
+	billboard(pad, UDim2.fromOffset(120, 36), Vector3.new(0, 2.5, 0), if up then "⬆ UP" else "⬇ DOWN", Color3.new(1, 1, 1))
+	return pad
+end
+
+-- Origin of a floor (0 = ground floor).
+function World.floorCFrame(plot, level: number): CFrame
+	return plot.cf * CFrame.new(0, level * FLOOR_HEIGHT, 0)
+end
+
+-- Where to put someone arriving on a floor by elevator.
+function World.elevatorArrival(plot, level: number): CFrame
+	return World.floorCFrame(plot, level) * CFrame.new(-17.5, 3.5, -17)
+end
+
+-- Adds floor `level` (1, 2, 3...) on top of a room. Returns the new elevator pads.
+function World.buildFloor(plot, level: number): { BasePart }
+	local color = plot.model:GetAttribute("Accent") :: Color3
+	local wallColor = color
+	local trim = color:Lerp(Color3.new(1, 1, 1), 0.5)
+	local cf = World.floorCFrame(plot, level)
+
+	local model = Instance.new("Model")
+	model.Name = "Floor" .. level
+
+	-- Cover the skylight below so this floor is solid, then a wooden floor on top
+	part(model, Vector3.new(24, 0.25, 30), cf * CFrame.new(0, -0.125, 0), color:Lerp(Color3.fromRGB(60, 50, 70), 0.55))
+	part(model, Vector3.new(55, 0.1, 59), cf * CFrame.new(0, 0.05, 0), Color3.fromRGB(225, 200, 170), Enum.Material.WoodPlanks)
+
+	shell(model, cf, color, wallColor, trim)
+	-- Upper floors have a window wall at the front instead of a door
+	windowWall(model, cf, wallColor, trim, 56, true, -29.5, { -25.5, -8.5, 8.5, 25.5 }, 5, { -17, 0, 17 }, 12)
+	part(model, Vector3.new(57, 0.6, 1.4), cf * CFrame.new(0, 10.3, -29.5), trim)
+
+	-- Floor number on the outside
+	local sign = part(model, Vector3.new(10, 2.4, 0.4), cf * CFrame.new(0, 6, -30.3), Color3.fromRGB(40, 35, 55))
+	surfaceText(sign, "FLOOR " .. (level + 1), Color3.new(1, 1, 1), Color3.fromRGB(40, 35, 55))
+
+	buildSlots(model, cf, color, level * SLOTS_PER_FLOOR + 1, plot.slots)
+
+	local pads = { elevatorPad(model, cf, -14, false, level - 1) }
+	model.Parent = plot.model
+	plot.floors[level] = model
+	return pads
+end
+
+-- Adds an UP pad on the floor below `level` so people can reach it.
+function World.buildUpPad(plot, level: number): BasePart
+	local below = if level - 1 == 0 then plot.model else plot.floors[level - 1]
+	return elevatorPad(below, World.floorCFrame(plot, level - 1), -21, true, level)
+end
+
+-- Removes every upper floor (when the owner leaves).
+function World.clearFloors(plot)
+	for level, model in plot.floors do
+		model:Destroy()
+		plot.floors[level] = nil
+	end
+	for i = #plot.slots, SLOTS_PER_FLOOR + 1, -1 do
+		plot.slots[i] = nil
+	end
+	for _, d in plot.model:GetChildren() do
+		if d.Name == "ElevatorUp" then
+			d:Destroy()
+		end
+	end
+end
+
+local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3)
+	local model = Instance.new("Model")
+	model.Name = "Plot" .. id
+	model:SetAttribute("Locked", false)
+	model:SetAttribute("Accent", color)
+
+	local wallColor = color
+	local trim = color:Lerp(Color3.new(1, 1, 1), 0.5)
+
+	part(model, Vector3.new(PLOT_HALF_X * 2, 1, PLOT_HALF_Z * 2), cf * CFrame.new(0, -0.5, 0), Color3.fromRGB(225, 200, 170), Enum.Material.WoodPlanks)
+
+	-- Walls, roof and skylight (the front wall has a 14-stud doorway facing the conveyor)
+	shell(model, cf, color, wallColor, trim)
+	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(-17.5, 5, -29.5), wallColor)
+	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(17.5, 5, -29.5), wallColor)
+
+	-- Sign above the door (sticks out a little so floors above don't cover it)
+	local sign = part(model, Vector3.new(16, 3.2, 1), cf * CFrame.new(0, 11.8, -30.4), Color3.fromRGB(40, 35, 55))
+	local signLabel = surfaceText(sign, "Empty Room", Color3.new(1, 1, 1), Color3.fromRGB(40, 35, 55))
+
+	-- Laser barrier shown while the base is locked
+	local barrier = part(model, Vector3.new(14, 10, 0.4), cf * CFrame.new(0, 5, -29.5), Color3.fromRGB(255, 40, 70), Enum.Material.Neon, {
+		CanCollide = false,
+		CanTouch = false,
+		CanQuery = false,
+		Transparency = 1,
+		Name = "Barrier",
+	})
+
+	local slots = {}
+	buildSlots(model, cf, color, 1, slots)
 
 	-- Lock pad
 	local lockPad = part(model, Vector3.new(6, 0.4, 6), cf * CFrame.new(20, 0.2, -21), Color3.fromRGB(255, 70, 90), Enum.Material.Neon, {
@@ -161,16 +257,6 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		Transparency = 0.3,
 	})
 	local lockLabel = billboard(lockPad, UDim2.fromOffset(160, 40), Vector3.new(0, 3, 0), "🔒 LOCK BASE", Color3.new(1, 1, 1))
-
-	-- Roof with a big glass skylight in the middle
-	local roofColor = color:Lerp(Color3.fromRGB(60, 50, 70), 0.55)
-	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(-20.25, 10.9, 0), roofColor)
-	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(20.25, 10.9, 0), roofColor)
-	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, -22.75), roofColor)
-	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, 22.75), roofColor)
-	part(model, Vector3.new(24, 0.3, 30), cf * CFrame.new(0, 10.9, 0), Color3.fromRGB(190, 225, 255), Enum.Material.Glass, {
-		Transparency = 0.6,
-	})
 
 	-- Players spawn straight into their own room
 	local spawn = Instance.new("SpawnLocation")
@@ -196,6 +282,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		model = model,
 		cf = cf,
 		slots = slots,
+		floors = {} :: { [number]: Model },
 		lockPad = lockPad,
 		lockLabel = lockLabel,
 		barrier = barrier,
@@ -211,7 +298,7 @@ World.surfaceText = surfaceText
 
 function World.isInside(plot, position: Vector3): boolean
 	local lp = plot.cf:PointToObjectSpace(position)
-	return math.abs(lp.X) <= PLOT_HALF_X and math.abs(lp.Z) <= PLOT_HALF_Z and lp.Y > -5 and lp.Y < 25
+	return math.abs(lp.X) <= PLOT_HALF_X and math.abs(lp.Z) <= PLOT_HALF_Z and lp.Y > -5 and lp.Y < (#plot.floors + 1) * FLOOR_HEIGHT + 14
 end
 
 function World.homeCFrame(plot): CFrame

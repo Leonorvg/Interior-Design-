@@ -11,7 +11,7 @@ Config.DATASTORE_NAME = "FurnitureHeist_v1"
 
 -- Economy
 Config.START_CASH = 100
-Config.SLOTS_PER_PLOT = 10
+Config.SLOTS_PER_PLOT = 10 -- slots on each floor of a room
 Config.SELL_RATE = 0.5 -- sell for 50% of the item's value
 
 -- Bases
@@ -29,10 +29,63 @@ Config.BELT_SPEED = 7 -- studs / second
 Config.BELT_SPAWN_INTERVAL = 2.5 -- seconds between drops
 Config.WALK_TO_ROOM_SPEED = 9 -- studs / second a bought item walks to its room (others can snipe it)
 
--- Rebirth
+-- Rebirth (each rebirth also adds a new floor with more slots to your room)
 Config.REBIRTH_BASE = 250000
 Config.REBIRTH_GROWTH = 4
 Config.REBIRTH_BONUS = 0.5 -- +50% income per rebirth
+Config.MAX_REBIRTHS = 25
+Config.FLOOR_HEIGHT = 11.3 -- studs between floors
+
+-- Upgrades (bought with cash, kept after rebirth)
+Config.UpgradeOrder = { "Speed", "Income", "Lock", "Bat", "Carry" }
+Config.Upgrades = {
+	Speed = { name = "Walk Speed", icon = "👟", desc = "+1 walk speed", max = 10, base = 2500, growth = 2.2 },
+	Income = { name = "Income Boost", icon = "💸", desc = "+10% income", max = 10, base = 10000, growth = 2.5 },
+	Lock = { name = "Longer Lock", icon = "🔒", desc = "+5s base lock", max = 6, base = 5000, growth = 2.4 },
+	Bat = { name = "Bonk Power", icon = "🏏", desc = "+2 bonk range", max = 5, base = 7500, growth = 2.6 },
+	Carry = { name = "Sneaky Thief", icon = "🦹", desc = "+1.5 speed carrying loot", max = 5, base = 6000, growth = 2.5 },
+}
+
+function Config.upgradeCost(key: string, level: number): number
+	local u = Config.Upgrades[key]
+	return math.floor(u.base * u.growth ^ level)
+end
+
+-- Lucky crates: roll a random piece of furniture with these rarity weights
+Config.CrateOrder = { "Basic", "Golden", "Cosmic" }
+Config.Crates = {
+	Basic = {
+		name = "Basic Crate", price = 2500, color = Color3.fromRGB(170, 120, 70),
+		weights = { Common = 55, Uncommon = 30, Rare = 12, Epic = 3 }, mutBoost = 1,
+	},
+	Golden = {
+		name = "Golden Crate", price = 75000, color = Color3.fromRGB(255, 200, 60),
+		weights = { Rare = 45, Epic = 35, Legendary = 17, Mythic = 3 }, mutBoost = 1.5,
+	},
+	Cosmic = {
+		name = "Cosmic Crate", price = 2500000, color = Color3.fromRGB(160, 90, 255),
+		weights = { Legendary = 55, Mythic = 38, Secret = 7 }, mutBoost = 2,
+	},
+}
+
+-- Robux Game Passes. Create them on create.roblox.com (your game > Monetization
+-- > Passes), then paste each pass ID here. 0 = not set up yet ("Coming soon").
+Config.GamePassOrder = { "DoubleCash", "VIP", "FastWalk", "LuckyCrates" }
+Config.GamePasses = {
+	DoubleCash = { id = 0, name = "2x Cash", icon = "💰", desc = "Earn double money forever" },
+	VIP = { id = 0, name = "VIP", icon = "👑", desc = "VIP tag, +25% income and gold name" },
+	FastWalk = { id = 0, name = "Fast Walk", icon = "⚡", desc = "+6 walk speed" },
+	LuckyCrates = { id = 0, name = "Lucky Crates", icon = "🍀", desc = "Much better crate luck" },
+}
+
+-- Index rewards: cash for each new discovery, plus a bonus for collecting
+-- every piece of furniture at least once.
+Config.INDEX_REWARD_RATE = 0.2 -- 20% of the item's price for a new discovery
+Config.INDEX_COMPLETE_BONUS = 0.25 -- +25% income when every item is found
+
+-- Music: add Roblox audio IDs (numbers) from the Toolbox > Audio tab.
+-- Example: Config.MUSIC = { 1234567890, 9876543210 }
+Config.MUSIC = {}
 
 -- Weather / admin-style global events
 Config.EVENT_MIN_GAP = 150
@@ -107,6 +160,50 @@ Config.Events = {
 			Ambient = Color3.fromRGB(70, 140, 90),
 			OutdoorAmbient = Color3.fromRGB(110, 190, 130),
 		},
+	},
+	{
+		name = "Money Rain",
+		description = "Cash is falling from the sky! Grab it!",
+		duration = 60,
+		color = Color3.fromRGB(110, 255, 130),
+		mods = {},
+		lighting = {
+			Ambient = Color3.fromRGB(90, 140, 90),
+		},
+		effect = "moneyrain",
+	},
+	{
+		name = "Double Income",
+		description = "All furniture earns 2x cash!",
+		duration = 90,
+		color = Color3.fromRGB(255, 230, 90),
+		mods = { incomeMult = 2 },
+		lighting = {
+			Brightness = 4,
+		},
+	},
+	{
+		name = "Speed Frenzy",
+		description = "Everyone runs super fast!",
+		duration = 60,
+		color = Color3.fromRGB(90, 220, 255),
+		mods = { speedBonus = 12 },
+		lighting = {
+			Ambient = Color3.fromRGB(80, 130, 160),
+		},
+	},
+	{
+		name = "Secret Storm",
+		description = "Mythic and Secret drops are 5x more likely!",
+		duration = 60,
+		color = Color3.fromRGB(40, 40, 40),
+		mods = { secretLuck = 5 },
+		lighting = {
+			ClockTime = 22,
+			Ambient = Color3.fromRGB(40, 40, 60),
+			OutdoorAmbient = Color3.fromRGB(60, 60, 80),
+		},
+		effect = "meteors",
 	},
 	{
 		name = "Clearance Sale",

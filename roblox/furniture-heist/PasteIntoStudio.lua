@@ -1,8 +1,7 @@
--- Furniture Heist installer.
--- 1) In Roblox Studio open a new Baseplate place.
--- 2) View tab -> Command Bar.
--- 3) Paste this whole file into the Command Bar and press Enter.
--- 4) Press Play!
+-- Furniture Heist installer / updater.
+-- Replaces ONLY the game's scripts (Shared, Server and the client scripts).
+-- Anything you built yourself in Workspace is kept.
+-- Easiest: paste the one-line command from README.md into Studio's Command Bar.
 local function folder(name, parent)
 	local old = parent:FindFirstChild(name)
 	if old then old:Destroy() end
@@ -12,6 +11,8 @@ local function folder(name, parent)
 	return f
 end
 local function make(class, name, parent, source)
+	local old = parent:FindFirstChild(name)
+	if old and old:IsA("LuaSourceContainer") then old:Destroy() end
 	local s = Instance.new(class)
 	s.Name = name
 	s.Source = source
@@ -21,7 +22,10 @@ pcall(function() workspace.StreamingEnabled = false end)
 pcall(function() game:GetService("Lighting").Technology = Enum.Technology.Future end)
 local shared = folder("Shared", game:GetService("ReplicatedStorage"))
 local server = folder("Server", game:GetService("ServerScriptService"))
-local client = folder("Client", game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts"))
+local client = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+-- Older versions kept the client scripts in a "Client" folder; remove it so nothing runs twice.
+local oldClient = client:FindFirstChild("Client")
+if oldClient then oldClient:Destroy() end
 make("ModuleScript", "Config", shared, [=[
 --[[
 	Tuning knobs and shared helpers. Used by both server and client.
@@ -36,7 +40,7 @@ Config.DATASTORE_NAME = "FurnitureHeist_v1"
 
 -- Economy
 Config.START_CASH = 100
-Config.SLOTS_PER_PLOT = 10
+Config.SLOTS_PER_PLOT = 10 -- slots on each floor of a room
 Config.SELL_RATE = 0.5 -- sell for 50% of the item's value
 
 -- Bases
@@ -54,10 +58,63 @@ Config.BELT_SPEED = 7 -- studs / second
 Config.BELT_SPAWN_INTERVAL = 2.5 -- seconds between drops
 Config.WALK_TO_ROOM_SPEED = 9 -- studs / second a bought item walks to its room (others can snipe it)
 
--- Rebirth
+-- Rebirth (each rebirth also adds a new floor with more slots to your room)
 Config.REBIRTH_BASE = 250000
 Config.REBIRTH_GROWTH = 4
 Config.REBIRTH_BONUS = 0.5 -- +50% income per rebirth
+Config.MAX_REBIRTHS = 25
+Config.FLOOR_HEIGHT = 11.3 -- studs between floors
+
+-- Upgrades (bought with cash, kept after rebirth)
+Config.UpgradeOrder = { "Speed", "Income", "Lock", "Bat", "Carry" }
+Config.Upgrades = {
+	Speed = { name = "Walk Speed", icon = "👟", desc = "+1 walk speed", max = 10, base = 2500, growth = 2.2 },
+	Income = { name = "Income Boost", icon = "💸", desc = "+10% income", max = 10, base = 10000, growth = 2.5 },
+	Lock = { name = "Longer Lock", icon = "🔒", desc = "+5s base lock", max = 6, base = 5000, growth = 2.4 },
+	Bat = { name = "Bonk Power", icon = "🏏", desc = "+2 bonk range", max = 5, base = 7500, growth = 2.6 },
+	Carry = { name = "Sneaky Thief", icon = "🦹", desc = "+1.5 speed carrying loot", max = 5, base = 6000, growth = 2.5 },
+}
+
+function Config.upgradeCost(key: string, level: number): number
+	local u = Config.Upgrades[key]
+	return math.floor(u.base * u.growth ^ level)
+end
+
+-- Lucky crates: roll a random piece of furniture with these rarity weights
+Config.CrateOrder = { "Basic", "Golden", "Cosmic" }
+Config.Crates = {
+	Basic = {
+		name = "Basic Crate", price = 2500, color = Color3.fromRGB(170, 120, 70),
+		weights = { Common = 55, Uncommon = 30, Rare = 12, Epic = 3 }, mutBoost = 1,
+	},
+	Golden = {
+		name = "Golden Crate", price = 75000, color = Color3.fromRGB(255, 200, 60),
+		weights = { Rare = 45, Epic = 35, Legendary = 17, Mythic = 3 }, mutBoost = 1.5,
+	},
+	Cosmic = {
+		name = "Cosmic Crate", price = 2500000, color = Color3.fromRGB(160, 90, 255),
+		weights = { Legendary = 55, Mythic = 38, Secret = 7 }, mutBoost = 2,
+	},
+}
+
+-- Robux Game Passes. Create them on create.roblox.com (your game > Monetization
+-- > Passes), then paste each pass ID here. 0 = not set up yet ("Coming soon").
+Config.GamePassOrder = { "DoubleCash", "VIP", "FastWalk", "LuckyCrates" }
+Config.GamePasses = {
+	DoubleCash = { id = 0, name = "2x Cash", icon = "💰", desc = "Earn double money forever" },
+	VIP = { id = 0, name = "VIP", icon = "👑", desc = "VIP tag, +25% income and gold name" },
+	FastWalk = { id = 0, name = "Fast Walk", icon = "⚡", desc = "+6 walk speed" },
+	LuckyCrates = { id = 0, name = "Lucky Crates", icon = "🍀", desc = "Much better crate luck" },
+}
+
+-- Index rewards: cash for each new discovery, plus a bonus for collecting
+-- every piece of furniture at least once.
+Config.INDEX_REWARD_RATE = 0.2 -- 20% of the item's price for a new discovery
+Config.INDEX_COMPLETE_BONUS = 0.25 -- +25% income when every item is found
+
+-- Music: add Roblox audio IDs (numbers) from the Toolbox > Audio tab.
+-- Example: Config.MUSIC = { 1234567890, 9876543210 }
+Config.MUSIC = {}
 
 -- Weather / admin-style global events
 Config.EVENT_MIN_GAP = 150
@@ -132,6 +189,50 @@ Config.Events = {
 			Ambient = Color3.fromRGB(70, 140, 90),
 			OutdoorAmbient = Color3.fromRGB(110, 190, 130),
 		},
+	},
+	{
+		name = "Money Rain",
+		description = "Cash is falling from the sky! Grab it!",
+		duration = 60,
+		color = Color3.fromRGB(110, 255, 130),
+		mods = {},
+		lighting = {
+			Ambient = Color3.fromRGB(90, 140, 90),
+		},
+		effect = "moneyrain",
+	},
+	{
+		name = "Double Income",
+		description = "All furniture earns 2x cash!",
+		duration = 90,
+		color = Color3.fromRGB(255, 230, 90),
+		mods = { incomeMult = 2 },
+		lighting = {
+			Brightness = 4,
+		},
+	},
+	{
+		name = "Speed Frenzy",
+		description = "Everyone runs super fast!",
+		duration = 60,
+		color = Color3.fromRGB(90, 220, 255),
+		mods = { speedBonus = 12 },
+		lighting = {
+			Ambient = Color3.fromRGB(80, 130, 160),
+		},
+	},
+	{
+		name = "Secret Storm",
+		description = "Mythic and Secret drops are 5x more likely!",
+		duration = 60,
+		color = Color3.fromRGB(40, 40, 40),
+		mods = { secretLuck = 5 },
+		lighting = {
+			ClockTime = 22,
+			Ambient = Color3.fromRGB(40, 40, 60),
+			OutdoorAmbient = Color3.fromRGB(60, 60, 80),
+		},
+		effect = "meteors",
 	},
 	{
 		name = "Clearance Sale",
@@ -249,13 +350,13 @@ local BALL = { shape = "Ball" }
 local Items = {}
 
 Items.order = {
-	"PlasticChair", "FloorLamp", "BeanBag",
-	"LavaLamp", "Bookshelf", "GamingChair",
-	"NeonSign", "Aquarium",
-	"GrandPiano", "CanopyBed",
-	"Chandelier", "HotTub",
-	"GoldenToilet", "RoyalThrone",
-	"SpacePodBed", "InfinityCouch",
+	"PlasticChair", "FloorLamp", "PottedCactus", "BeanBag", "MiniFridge",
+	"LavaLamp", "Bookshelf", "GamingChair", "ArcadeMachine",
+	"NeonSign", "DiscoBall", "Aquarium", "Jukebox",
+	"GrandPiano", "CanopyBed", "PopcornMachine",
+	"Chandelier", "HotTub", "WaterfallWall",
+	"GoldenToilet", "RoyalThrone", "DragonEggLamp",
+	"SpacePodBed", "InfinityCouch", "BlackHoleBeanbag", "UnicornBed",
 }
 
 Items.defs = {
@@ -464,6 +565,113 @@ Items.defs = {
 			P(V(1.4, 1.4, 1.4), V(0.9, 5.6, 0), C(255, 80, 230), M.Neon, BALL),
 		},
 	},
+
+	-- NEW FURNITURE --------------------------------------------------------
+	PottedCactus = {
+		name = "Potted Cactus", rarity = "Common", price = 40, income = 1.5,
+		parts = {
+			P(V(2, 1.6, 2), V(0, 0.8, 0), C(200, 110, 70), M.Slate),
+			P(V(1, 3.6, 1), V(0, 3.2, 0), C(80, 170, 80), M.Grass),
+			P(V(0.7, 1.6, 0.7), V(-0.8, 3.6, 0), C(80, 170, 80), M.Grass),
+			P(V(0.7, 1.4, 0.7), V(0.8, 4, 0), C(80, 170, 80), M.Grass),
+			P(V(0.5, 0.5, 0.5), V(0, 5.2, 0), C(255, 120, 180), M.SmoothPlastic, BALL),
+		},
+	},
+	MiniFridge = {
+		name = "Mini Fridge", rarity = "Common", price = 90, income = 3,
+		parts = {
+			P(V(2.6, 3.4, 2.4), V(0, 1.7, 0), C(235, 240, 245), M.SmoothPlastic),
+			P(V(2.4, 0.08, 0.1), V(0, 2.3, -1.22), C(180, 190, 200), M.Metal),
+			P(V(0.2, 1.2, 0.2), V(0.9, 1.6, -1.3), C(180, 190, 200), M.Metal),
+			P(V(0.8, 0.6, 0.1), V(-0.5, 2.9, -1.25), C(255, 110, 110), M.SmoothPlastic),
+		},
+	},
+	ArcadeMachine = {
+		name = "Arcade Machine", rarity = "Uncommon", price = 1200, income = 25,
+		parts = {
+			P(V(3, 6.5, 2.6), V(0, 3.25, 0.2), C(40, 30, 90)),
+			P(V(2.4, 1.8, 0.2), V(0, 4.6, -1.15), C(60, 255, 180), M.Neon),
+			P(V(3, 0.6, 1.4), V(0, 3.2, -1.4), C(30, 25, 60)),
+			P(V(0.4, 0.6, 0.4), V(-0.6, 3.7, -1.5), C(255, 60, 60), M.Neon, BALL),
+			P(V(0.4, 0.4, 0.4), V(0.4, 3.6, -1.5), C(60, 160, 255), M.Neon, BALL),
+			P(V(3.1, 0.8, 2.7), V(0, 6.2, 0.2), C(255, 80, 200), M.Neon),
+		},
+	},
+	DiscoBall = {
+		name = "Disco Ball", rarity = "Rare", price = 3200, income = 55,
+		parts = {
+			P(V(2.2, 0.3, 2.2), V(0, 0.15, 0), C(50, 50, 60), M.Metal),
+			P(V(0.3, 4.5, 0.3), V(0, 2.5, 0), C(180, 180, 190), M.Metal),
+			P(V(3, 3, 3), V(0, 6, 0), C(220, 225, 235), M.Foil, { shape = "Ball", reflectance = 0.6 }),
+			P(V(0.6, 0.6, 0.6), V(1.3, 6.4, -0.6), C(255, 80, 200), M.Neon, BALL),
+			P(V(0.6, 0.6, 0.6), V(-1.2, 5.6, -0.7), C(80, 200, 255), M.Neon, BALL),
+		},
+	},
+	Jukebox = {
+		name = "Jukebox", rarity = "Rare", price = 6000, income = 95,
+		parts = {
+			P(V(4, 5, 2.4), V(0, 2.5, 0), C(170, 40, 40), M.Wood),
+			P(V(4.2, 2, 2.6), V(0, 5.6, 0), C(255, 170, 60), M.Neon, BALL),
+			P(V(3, 1.4, 0.2), V(0, 3.2, -1.25), C(150, 230, 255), M.Glass, { transparency = 0.3 }),
+			P(V(3.4, 0.3, 0.2), V(0, 1.6, -1.25), C(255, 220, 90), M.Neon),
+			P(V(3.4, 0.3, 0.2), V(0, 4.3, -1.25), C(255, 90, 200), M.Neon),
+		},
+	},
+	PopcornMachine = {
+		name = "Popcorn Machine", rarity = "Epic", price = 35000, income = 450,
+		parts = {
+			P(V(3.6, 2.6, 3), V(0, 1.3, 0), C(200, 30, 40)),
+			P(V(3.4, 3.4, 2.8), V(0, 4.3, 0), C(220, 240, 255), M.Glass, { transparency = 0.4 }),
+			P(V(3, 1.4, 2.4), V(0, 3.4, 0), C(255, 240, 180), M.Sand),
+			P(V(3.8, 0.8, 3.2), V(0, 6.4, 0), C(200, 30, 40)),
+			P(V(1.2, 1, 1.2), V(0, 7.2, 0), C(255, 210, 60), M.Neon),
+		},
+	},
+	WaterfallWall = {
+		name = "Waterfall Wall", rarity = "Legendary", price = 220000, income = 2200,
+		parts = {
+			P(V(6.5, 1, 3), V(0, 0.5, 0), C(120, 120, 130), M.Slate),
+			P(V(6.5, 7.5, 1), V(0, 4.25, 1), C(110, 110, 120), M.Slate),
+			P(V(5.5, 6.8, 0.3), V(0, 4.4, 0.4), C(80, 200, 255), M.Neon, { transparency = 0.35 }),
+			P(V(6, 0.3, 2.4), V(0, 1.1, -0.2), C(70, 170, 255), M.Glass, { transparency = 0.2 }),
+			P(V(1, 1, 1), V(-2.2, 1.5, -0.8), C(90, 170, 90), M.Grass, BALL),
+			P(V(0.8, 0.8, 0.8), V(2.3, 1.4, -0.9), C(90, 170, 90), M.Grass, BALL),
+		},
+	},
+	DragonEggLamp = {
+		name = "Dragon Egg Lamp", rarity = "Mythic", price = 1600000, income = 12000,
+		parts = {
+			P(V(3.6, 1, 3.6), V(0, 0.5, 0), C(60, 40, 30), M.Slate),
+			P(V(0.6, 1.4, 0.6), V(-1.2, 1.6, 0), C(230, 170, 50), M.Foil),
+			P(V(0.6, 1.4, 0.6), V(1.2, 1.6, 0), C(230, 170, 50), M.Foil),
+			P(V(3.4, 3.4, 3.4), V(0, 3.6, 0), C(255, 90, 30), M.Neon, BALL),
+			P(V(2.6, 2.6, 2.6), V(0, 5, 0), C(255, 150, 40), M.Neon, BALL),
+			P(V(1, 1, 1), V(0, 6.4, 0), C(255, 230, 120), M.Neon, BALL),
+		},
+	},
+	BlackHoleBeanbag = {
+		name = "Black Hole Beanbag", rarity = "Secret", price = 25000000, income = 150000,
+		parts = {
+			P(V(7, 0.2, 7), V(0, 0.1, 0), C(150, 60, 255), M.Neon, { transparency = 0.3 }),
+			P(V(4.4, 4.4, 4.4), V(0, 2.2, 0), C(5, 5, 10), M.SmoothPlastic, BALL),
+			P(V(3, 3, 3), V(0, 3.6, 1.1), C(5, 5, 10), M.SmoothPlastic, BALL),
+			P(V(5.4, 0.2, 5.4), V(0, 2.4, 0), C(255, 140, 40), M.Neon, { rot = V(15, 0, 10), transparency = 0.2 }),
+			P(V(0.6, 0.6, 0.6), V(2.2, 5, 0), C(255, 255, 255), M.Neon, BALL),
+		},
+	},
+	UnicornBed = {
+		name = "Rainbow Unicorn Bed", rarity = "Secret", price = 40000000, income = 220000,
+		parts = {
+			P(V(6, 1.2, 7), V(0, 0.9, 0), C(255, 255, 255), M.Foil),
+			P(V(5.6, 0.8, 6.6), V(0, 1.9, 0), C(255, 200, 240), M.Fabric),
+			P(V(5.7, 0.3, 1.2), V(0, 2.4, -2.6), C(255, 80, 80), M.Neon),
+			P(V(5.7, 0.3, 1.2), V(0, 2.4, -1.4), C(255, 200, 60), M.Neon),
+			P(V(5.7, 0.3, 1.2), V(0, 2.4, -0.2), C(80, 255, 120), M.Neon),
+			P(V(5.7, 0.3, 1.2), V(0, 2.4, 1), C(80, 160, 255), M.Neon),
+			P(V(6, 4, 0.6), V(0, 3.5, 3.3), C(255, 255, 255), M.Foil),
+			P(V(0.6, 2.6, 0.6), V(0, 6.6, 3.3), C(255, 215, 90), M.Neon, { rot = V(-15, 0, 0) }),
+		},
+	},
 }
 
 return Items
@@ -482,6 +690,13 @@ make("ModuleScript", "Admin", server, [=[
 --   /give rebirth 2               give yourself 2 rebirths
 --   /event Meteor Shower          start an event (/event for a random one)
 --   /drop InfinityCouch Cosmic    put an item on the conveyor
+--   /give pass VIP [name]         give a Game Pass perk for this session
+--   /fly [name]                   turn flying on/off
+--   /speed 50 [name]              set walk speed (/speed off to reset)
+--   /tp Bob  /bring Bob           teleport to Bob / bring Bob to you
+--   /announce Hello everyone!     big message on everyone's screen
+--   /kick Bob [reason]            kick a player
+--   /reset Bob                    wipe Bob's progress (careful!)
 --   /cmds                         show this list
 --
 -- To add it to a game: put this ModuleScript (named Admin) in the same folder
@@ -519,7 +734,15 @@ local HELP = {
 	"/give rebirth 1 [Name]  — give rebirths",
 	"/event [Event Name]  — start an event",
 	"/drop ItemName [Mutation]  — drop on the conveyor",
+	"/give pass VIP [Name]  — give a pass perk (this session)",
+	"/fly [Name]  — fly on/off (WASD/joystick + camera)",
+	"/speed 50 [Name]  — walk speed (/speed off)",
+	"/tp Name  /bring Name  — teleport",
+	"/announce text  — big message for everyone",
+	"/kick Name [reason]  /reset Name  — kick / wipe progress",
 }
+
+local announceRemote: RemoteEvent? = nil
 
 local groupRankCache: { [Player]: number } = {}
 
@@ -665,9 +888,26 @@ local function run(caller: Player, message: string)
 				notify(caller, "Couldn't find that player.", RED)
 				return
 			end
-			data.rebirths = math.max(0, data.rebirths + count)
-			Data.refresh(target)
-			notify(caller, ("Gave %d rebirth(s) to %s"):format(count, target.DisplayName), GREEN)
+			data.rebirths = math.clamp(data.rebirths + count, 0, Config.MAX_REBIRTHS)
+			Data.refreshFull(target)
+			Plots.setFloors(target, Data.floors(target))
+			notify(caller, ("%s now has %d rebirth(s)"):format(target.DisplayName, data.rebirths), GREEN)
+		elseif kind == "pass" then
+			local key = nil
+			for k in Config.GamePasses do
+				if string.lower(k) == string.lower(args[2] or "") then
+					key = k
+				end
+			end
+			local target = findPlayer(caller, args[3])
+			local data = target and Data.get(target)
+			if not key or not target or not data then
+				notify(caller, "Try: /give pass VIP  (passes: DoubleCash, VIP, FastWalk, LuckyCrates)", RED)
+				return
+			end
+			data.passes[key] = true
+			Data.refreshFull(target)
+			notify(caller, "Gave the " .. Config.GamePasses[key].name .. " perk to " .. target.DisplayName, GREEN)
 		else
 			-- /give <amount> [player]  or  /give cash <amount> [player]
 			local amountText, nameText = args[1], args[2]
@@ -698,6 +938,82 @@ local function run(caller: Player, message: string)
 			notify(caller, "Unknown item, dropped a random one instead.", RED)
 		end
 
+	elseif command == "fly" then
+		local target = findPlayer(caller, args[1])
+		if not target then
+			notify(caller, "Couldn't find that player.", RED)
+			return
+		end
+		local on = not target:GetAttribute("AdminFly")
+		target:SetAttribute("AdminFly", on)
+		notify(target, if on then "🕊 Fly ON! Move with WASD / joystick, aim with the camera. Jump = up." else "Fly OFF.", BLUE)
+
+	elseif command == "speed" then
+		local value = tonumber(args[1])
+		local target = findPlayer(caller, args[2])
+		if not target then
+			notify(caller, "Couldn't find that player.", RED)
+			return
+		end
+		if value and value > 0 then
+			target:SetAttribute("AdminSpeed", math.clamp(value, 1, 300))
+			notify(caller, target.DisplayName .. "'s speed is now " .. math.clamp(value, 1, 300), GREEN)
+		else
+			target:SetAttribute("AdminSpeed", nil)
+			notify(caller, target.DisplayName .. "'s speed is back to normal.", GREEN)
+		end
+		Plots.applySpeed(target)
+
+	elseif command == "tp" or command == "bring" then
+		local other = findPlayer(caller, args[1])
+		if not other or other == caller then
+			notify(caller, "Couldn't find that player.", RED)
+			return
+		end
+		local from = if command == "tp" then caller else other
+		local to = if command == "tp" then other else caller
+		if from.Character and to.Character then
+			from.Character:PivotTo(to.Character:GetPivot() * CFrame.new(0, 0, 4))
+		end
+
+	elseif command == "announce" then
+		local text = table.concat(args, " ")
+		if text == "" then
+			notify(caller, "Try: /announce Hello everyone!", RED)
+			return
+		end
+		if announceRemote then
+			announceRemote:FireAllClients(text, caller.DisplayName)
+		end
+
+	elseif command == "kick" then
+		local target = findPlayer(caller, args[1])
+		if not target or not args[1] then
+			notify(caller, "Couldn't find that player.", RED)
+			return
+		end
+		local reason = if #args > 1 then table.concat(args, " ", 2) else "Kicked by an admin."
+		target:Kick(reason)
+		notify(caller, "Kicked " .. target.DisplayName, GREEN)
+
+	elseif command == "reset" then
+		local target = findPlayer(caller, args[1])
+		local data = target and Data.get(target)
+		if not target or not data or not args[1] then
+			notify(caller, "Type the name: /reset PlayerName  (wipes ALL their progress)", RED)
+			return
+		end
+		Plots.clearItems(target)
+		Plots.resetFloors(target)
+		data.cash = Config.START_CASH
+		data.rebirths = 0
+		data.upgrades = {}
+		data.index = {}
+		Data.refreshFull(target)
+		Plots.teleportHome(target)
+		notify(caller, "Reset " .. target.DisplayName .. "'s progress.", GREEN)
+		notify(target, "Your progress was reset by an admin.", RED)
+
 	else
 		notify(caller, "Unknown command. Type /cmds for the list.", RED)
 	end
@@ -705,6 +1021,13 @@ end
 
 function Admin.init(notifyFn)
 	notify = notifyFn
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	if remotes then
+		local announce = remotes:FindFirstChild("Announce") or Instance.new("RemoteEvent")
+		announce.Name = "Announce"
+		announce.Parent = remotes
+		announceRemote = announce :: RemoteEvent
+	end
 	local newChat = TextChatService.ChatVersion == Enum.ChatVersion.TextChatService
 
 	-- New chat: "/" commands only work when they live in the TextChatCommands folder.
@@ -715,7 +1038,7 @@ function Admin.init(notifyFn)
 			holder.Name = "TextChatCommands"
 			holder.Parent = TextChatService
 		end
-		for _, name in { "give", "event", "drop", "cmds" } do
+		for _, name in { "give", "event", "drop", "cmds", "fly", "speed", "tp", "bring", "announce", "kick", "reset" } do
 			local command = Instance.new("TextChatCommand")
 			command.Name = "Admin_" .. name
 			command.PrimaryAlias = "/" .. name
@@ -762,6 +1085,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Plots = require(script.Parent.Plots)
+local Data = require(script.Parent.Data)
 
 local Combat = {}
 
@@ -812,7 +1136,7 @@ local function swing(tool: Tool)
 			local ohum = other.Character:FindFirstChildOfClass("Humanoid")
 			if oroot and ohum and ohum.Health > 0 then
 				local offset = oroot.Position - root.Position
-				if offset.Magnitude <= Config.BONK_RANGE and offset.Magnitude > 0
+				if offset.Magnitude <= Data.bonkRange(player) and offset.Magnitude > 0
 					and root.CFrame.LookVector:Dot(offset.Unit) > 0.2 then
 					knockback(oroot, offset)
 					fx(player, "bonk", oroot.Position, nil)
@@ -925,6 +1249,9 @@ function Conveyor.roll(mods): (string, string)
 	local total = 0
 	for i, rarity in Config.RarityOrder do
 		local w = Config.Rarities[rarity].weight * (if i >= 3 then luck else 1)
+		if i >= 6 then
+			w *= mods.secretLuck or 1
+		end
 		weights[i] = w
 		total += w
 	end
@@ -1199,6 +1526,7 @@ make("ModuleScript", "Data", server, [=[
 
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
@@ -1266,19 +1594,46 @@ function Data.load(player: Player)
 		cash = Config.START_CASH,
 		rebirths = 0,
 		items = {},
+		upgrades = {},
+		index = {},
+		settings = { music = true, sfx = true, effects = true, labels = true },
+		tutorialDone = false,
+		passes = {}, -- filled in by the Shop (not saved; checked with Roblox each join)
 		noSave = failed,
 	}
 	if type(saved) == "table" then
 		data.cash = tonumber(saved.cash) or data.cash
-		data.rebirths = tonumber(saved.rebirths) or 0
+		data.rebirths = math.clamp(tonumber(saved.rebirths) or 0, 0, Config.MAX_REBIRTHS)
 		if type(saved.items) == "table" then
 			data.items = saved.items
 		end
+		if type(saved.upgrades) == "table" then
+			for k, v in saved.upgrades do
+				if Config.Upgrades[k] and type(v) == "number" then
+					data.upgrades[k] = math.clamp(math.floor(v), 0, Config.Upgrades[k].max)
+				end
+			end
+		end
+		if type(saved.index) == "table" then
+			for k, v in saved.index do
+				if v == true and type(k) == "string" then
+					data.index[k] = true
+				end
+			end
+		end
+		if type(saved.settings) == "table" then
+			for k, v in saved.settings do
+				if type(v) == "boolean" and data.settings[k] ~= nil then
+					data.settings[k] = v
+				end
+			end
+		end
+		data.tutorialDone = saved.tutorialDone == true
 	end
 
 	profiles[player] = data
 	setupLeaderstats(player)
-	Data.refresh(player)
+	Data.refreshFull(player)
 	return data
 end
 
@@ -1298,6 +1653,10 @@ function Data.save(player: Player, items: { any }?)
 		cash = data.cash,
 		rebirths = data.rebirths,
 		items = data.items,
+		upgrades = data.upgrades,
+		index = data.index,
+		settings = data.settings,
+		tutorialDone = data.tutorialDone,
 		savedAt = os.time(),
 	}
 	for attempt = 1, 3 do
@@ -1320,11 +1679,129 @@ function Data.remove(player: Player)
 	profiles[player] = nil
 end
 
-function Data.multiplier(player: Player): number
+-- Upgrades, passes and bonuses ------------------------------------------------------
+
+function Data.upgradeLevel(player: Player, key: string): number
 	local data = profiles[player]
-	return if data then Config.multiplier(data.rebirths) else 1
+	return if data then (data.upgrades[key] or 0) else 0
 end
 
+function Data.hasPass(player: Player, key: string): boolean
+	local data = profiles[player]
+	return data ~= nil and data.passes[key] == true
+end
+
+function Data.floors(player: Player): number
+	local data = profiles[player]
+	return if data then math.min(data.rebirths, Config.MAX_REBIRTHS) else 0
+end
+
+function Data.indexComplete(player: Player): boolean
+	local data = profiles[player]
+	if not data then
+		return false
+	end
+	local found = {}
+	for k in data.index do
+		local id = string.match(k, "^([^|]+)")
+		if id then
+			found[id] = true
+		end
+	end
+	for _, id in Config.ItemOrder do
+		if not found[id] then
+			return false
+		end
+	end
+	return true
+end
+
+-- Total income multiplier (events are applied separately by Plots).
+function Data.multiplier(player: Player): number
+	local data = profiles[player]
+	if not data then
+		return 1
+	end
+	local mult = Config.multiplier(data.rebirths)
+	mult *= 1 + 0.1 * (data.upgrades.Income or 0)
+	if data.passes.DoubleCash then
+		mult *= 2
+	end
+	if data.passes.VIP then
+		mult *= 1.25
+	end
+	if Data.indexComplete(player) then
+		mult *= 1 + Config.INDEX_COMPLETE_BONUS
+	end
+	return mult
+end
+
+function Data.walkSpeed(player: Player): number
+	local speed = Config.NORMAL_WALKSPEED + Data.upgradeLevel(player, "Speed")
+	if Data.hasPass(player, "FastWalk") then
+		speed += 6
+	end
+	return speed
+end
+
+function Data.carrySpeed(player: Player): number
+	return Config.CARRY_WALKSPEED + 1.5 * Data.upgradeLevel(player, "Carry")
+end
+
+function Data.lockDuration(player: Player): number
+	return Config.LOCK_DURATION + 5 * Data.upgradeLevel(player, "Lock")
+end
+
+function Data.bonkRange(player: Player): number
+	return Config.BONK_RANGE + 2 * Data.upgradeLevel(player, "Bat")
+end
+
+-- Index: remember every item + mutation a player has owned.
+-- Returns true the first time they get it.
+function Data.discover(player: Player, itemId: string, mutation: string): boolean
+	local data = profiles[player]
+	if not data then
+		return false
+	end
+	local k = itemId .. "|" .. (mutation or "None")
+	if data.index[k] then
+		return false
+	end
+	data.index[k] = true
+	Data.refreshFull(player)
+	return true
+end
+
+-- Everything the client shows: call after rebirths, upgrades, passes, index changes.
+function Data.refreshFull(player: Player)
+	local data = profiles[player]
+	if not data then
+		return
+	end
+	player:SetAttribute("Multiplier", math.floor(Data.multiplier(player) * 100) / 100)
+	player:SetAttribute("RebirthCost", Config.rebirthCost(data.rebirths))
+	player:SetAttribute("MaxRebirths", Config.MAX_REBIRTHS)
+
+	local indexKeys = {}
+	for k in data.index do
+		table.insert(indexKeys, k)
+	end
+	player:SetAttribute("IndexJson", HttpService:JSONEncode(indexKeys))
+	player:SetAttribute("UpgradesJson", HttpService:JSONEncode(data.upgrades))
+	player:SetAttribute("SettingsJson", HttpService:JSONEncode(data.settings))
+	local passList = {}
+	for k, v in data.passes do
+		if v then
+			table.insert(passList, k)
+		end
+	end
+	player:SetAttribute("PassesJson", HttpService:JSONEncode(passList))
+	player:SetAttribute("VIP", data.passes.VIP == true)
+	player:SetAttribute("TutorialDone", data.tutorialDone)
+	Data.refresh(player)
+end
+
+-- Cheap update for cash changes (runs very often).
 function Data.refresh(player: Player)
 	local data = profiles[player]
 	if not data then
@@ -1332,8 +1809,6 @@ function Data.refresh(player: Player)
 	end
 	player:SetAttribute("Cash", data.cash)
 	player:SetAttribute("Rebirths", data.rebirths)
-	player:SetAttribute("Multiplier", Config.multiplier(data.rebirths))
-	player:SetAttribute("RebirthCost", Config.rebirthCost(data.rebirths))
 
 	local stats = player:FindFirstChild("leaderstats")
 	if stats then
@@ -1641,11 +2116,14 @@ local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Players = game:GetService("Players")
+
 local Config = require(ReplicatedStorage.Shared.Config)
+local Data = require(script.Parent.Data)
 
 local Events = {}
 
-local DEFAULT_MODS = { mutBoost = {}, luck = 1, priceMult = 1, spawnMult = 1 }
+local DEFAULT_MODS = { mutBoost = {}, luck = 1, priceMult = 1, spawnMult = 1, incomeMult = 1, speedBonus = 0, secretLuck = 1 }
 local current = nil
 local activeToken = nil
 local notify: (Player?, string, Color3?) -> () = function() end
@@ -1661,6 +2139,9 @@ function Events.mods()
 			luck = m.luck or 1,
 			priceMult = m.priceMult or 1,
 			spawnMult = m.spawnMult or 1,
+			incomeMult = m.incomeMult or 1,
+			speedBonus = m.speedBonus or 0,
+			secretLuck = m.secretLuck or 1,
 		}
 	end
 	return DEFAULT_MODS
@@ -1705,6 +2186,54 @@ local function spawnMeteor()
 	Debris:AddItem(meteor, 3)
 end
 
+-- Money Rain: cash bills fall around the map; touch one to grab it.
+local function spawnCash()
+	local target = Vector3.new(math.random(-90, 90), 0.6, math.random(-150, 150))
+	local bill = Instance.new("Part")
+	bill.Name = "CashBill"
+	bill.Size = Vector3.new(2.4, 0.3, 1.2)
+	bill.Color = Color3.fromRGB(90, 220, 110)
+	bill.Material = Enum.Material.Neon
+	bill.Anchored = true
+	bill.CanCollide = false
+	bill.CanQuery = false
+	bill.CFrame = CFrame.new(target + Vector3.new(0, 70, 0)) * CFrame.Angles(0, math.random() * 6, 0)
+	local label = Instance.new("BillboardGui")
+	label.Size = UDim2.fromOffset(40, 40)
+	label.StudsOffset = Vector3.new(0, 1.5, 0)
+	label.MaxDistance = 80
+	label.Parent = bill
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Text = "💵"
+	text.TextScaled = true
+	text.Parent = label
+	bill.Parent = workspace
+
+	TweenService:Create(bill, TweenInfo.new(2.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		CFrame = CFrame.new(target) * CFrame.Angles(0, math.random() * 6, 0),
+	}):Play()
+
+	local taken = false
+	bill.Touched:Connect(function(hit)
+		if taken then
+			return
+		end
+		local model = hit:FindFirstAncestorOfClass("Model")
+		local player = model and Players:GetPlayerFromCharacter(model)
+		if player then
+			taken = true
+			local rate = player:GetAttribute("IncomeRate") or 0
+			local amount = math.floor(math.max(250, rate * 10))
+			Data.addCash(player, amount)
+			notify(player, "💵 +" .. Config.money(amount), Color3.fromRGB(110, 255, 130))
+			bill:Destroy()
+		end
+	end)
+	Debris:AddItem(bill, 14)
+end
+
 local function runEvent(ev)
 	local token = {}
 	activeToken = token
@@ -1729,6 +2258,10 @@ local function runEvent(ev)
 			Lighting.Ambient = Color3.fromHSV(hue, 0.75, 0.75)
 		elseif ev.effect == "meteors" then
 			spawnMeteor()
+		elseif ev.effect == "moneyrain" then
+			for _ = 1, 2 do
+				spawnCash()
+			end
 		end
 		task.wait(0.4)
 	end
@@ -1864,6 +2397,7 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 		part.Color = pd.color
 		part.Material = pd.material
 		part.Transparency = pd.transparency or 0
+		part.Reflectance = pd.reflectance or 0
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
 		if pd.shape == "Ball" then
@@ -2334,6 +2868,8 @@ local Conveyor = require(script.Parent.Conveyor)
 local Combat = require(script.Parent.Combat)
 local Decor = require(script.Parent.Decor)
 local Admin = require(script.Parent.Admin)
+local Shop = require(script.Parent.Shop)
+local Trade = require(script.Parent.Trade)
 
 -- We spawn characters ourselves, once each player's room is ready.
 Players.CharacterAutoLoads = false
@@ -2394,6 +2930,8 @@ Combat.init(notify, fx)
 
 Conveyor.start(notify, fx)
 Admin.init(notify)
+Shop.init(notify, fx)
+Trade.init(notify)
 
 -- Players -------------------------------------------------------------------------
 
@@ -2402,7 +2940,7 @@ local function onCharacter(player: Player, character: Model)
 	if not humanoid then
 		return
 	end
-	humanoid.WalkSpeed = Config.NORMAL_WALKSPEED
+	Plots.applySpeed(player)
 	humanoid.Died:Connect(function()
 		Plots.dropCarry(player, "died")
 		task.delay(Players.RespawnTime, function()
@@ -2426,6 +2964,7 @@ local function onPlayerAdded(player: Player)
 	if not player.Parent then
 		return
 	end
+	Shop.checkPasses(player)
 	local ps = Plots.claim(player, data.items)
 	if ps then
 		player.RespawnLocation = ps.plot.spawn
@@ -2512,16 +3051,22 @@ rebirthRemote.OnServerInvoke = function(player: Player)
 	if Plots.isCarrying(player) then
 		return false, "You can't rebirth while carrying loot!"
 	end
+	if data.rebirths >= Config.MAX_REBIRTHS then
+		return false, "You're at MAX rebirth (" .. Config.MAX_REBIRTHS .. ")! 👑"
+	end
 
+	Trade.cancelFor(player)
 	data.rebirths += 1
 	data.cash = Config.START_CASH
 	Plots.clearItems(player)
-	Data.refresh(player)
+	Data.refreshFull(player)
+	Plots.setFloors(player, Data.floors(player))
 	fx(player, "rebirth", nil, nil)
 
 	local mult = Config.multiplier(data.rebirths)
-	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income.", GOLD)
-	return true, "Rebirthed! Income is now x" .. mult
+	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income and got Floor " .. (data.rebirths + 1) .. "!", GOLD)
+	return true, "Rebirthed! Income x" .. mult .. " and a new floor — use the blue UP pad in your room!"
+
 end
 
 -- Loops ---------------------------------------------------------------------------
@@ -2557,6 +3102,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Data = require(script.Parent.Data)
 local ItemBuilder = require(script.Parent.ItemBuilder)
 local World = require(script.Parent.World)
+local Events = require(script.Parent.Events)
 
 local Plots = {}
 
@@ -2592,12 +3138,30 @@ local function liveRoot(player: Player): BasePart?
 	return char:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
-local function setWalkSpeed(player: Player, speed: number)
+-- Walk speed comes from upgrades, passes, events, carrying loot and /speed.
+function Plots.applySpeed(player: Player)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.WalkSpeed = speed
+	if not hum then
+		return
 	end
+	local bonus = Events.mods().speedBonus or 0
+	local adminSpeed = player:GetAttribute("AdminSpeed")
+	local target
+	if type(adminSpeed) == "number" then
+		target = adminSpeed
+	elseif carries[player] then
+		target = Data.carrySpeed(player) + bonus * 0.5
+	else
+		target = Data.walkSpeed(player) + bonus
+	end
+	if hum.WalkSpeed ~= target then
+		hum.WalkSpeed = target
+	end
+end
+
+local function setWalkSpeed(player: Player, _speed: number?)
+	Plots.applySpeed(player)
 end
 
 local function isLocked(ps): boolean
@@ -2611,7 +3175,7 @@ function Plots.freeSlot(player: Player): number?
 	if not ps then
 		return nil
 	end
-	for i = 1, Config.SLOTS_PER_PLOT do
+	for i = 1, #ps.plot.slots do
 		if ps.slots[i] == nil then
 			return i
 		end
@@ -2625,7 +3189,7 @@ function Plots.freeSlotCount(player: Player): number
 		return 0
 	end
 	local n = 0
-	for i = 1, Config.SLOTS_PER_PLOT do
+	for i = 1, #ps.plot.slots do
 		if ps.slots[i] == nil then
 			n += 1
 		end
@@ -2681,9 +3245,21 @@ local function spawnSlotModel(ps, index: number)
 	slot.model = model
 end
 
-local function setSlot(ps, index: number, itemId: string, mut: string)
+local function setSlot(ps, index: number, itemId: string, mut: string, silent: boolean?)
 	ps.slots[index] = { itemId = itemId, mut = mut, stored = 0, stolen = false, model = nil }
 	spawnSlotModel(ps, index)
+
+	-- Index: first time owning this item + mutation gives a cash reward
+	local player = ps.player
+	if Data.discover(player, itemId, mut) and not silent then
+		local reward = math.max(10, math.floor(Config.itemPrice(itemId, mut) * Config.INDEX_REWARD_RATE))
+		Data.addCash(player, reward)
+		notify(player, "📖 New in your Index: " .. Config.itemLabel(itemId, mut) .. "! +" .. Config.money(reward), Color3.fromRGB(150, 200, 255))
+		if Data.indexComplete(player) and not ps.indexAnnounced then
+			ps.indexAnnounced = true
+			notify(nil, "🏆 " .. player.DisplayName .. " found EVERY piece of furniture! (+25% income)", GOLD)
+		end
+	end
 end
 
 local function clearSlot(ps, index: number)
@@ -2703,7 +3279,43 @@ function Plots.addItem(player: Player, itemId: string, mut: string): boolean
 	end
 	setSlot(ps, index, itemId, mut)
 	fx(player, "buy", ps.plot.slots[index].pad.Position, Config.Items[itemId].rarity)
+	Plots.tutorialEvent(player, "arrived", index)
 	return true
+end
+
+-- Trading helpers ------------------------------------------------------------------
+
+-- Every item in a player's room: { {slot, id, mut}, ... }
+function Plots.inventory(player: Player): { any }
+	local ps = owners[player]
+	local list = {}
+	if not ps then
+		return list
+	end
+	for i = 1, #ps.plot.slots do
+		local slot = ps.slots[i]
+		if slot and not slot.stolen then
+			table.insert(list, { slot = i, id = slot.itemId, mut = slot.mut })
+		end
+	end
+	return list
+end
+
+-- The item in a slot, if it's there and not being stolen right now.
+function Plots.slotItem(player: Player, index: number): (string?, string?)
+	local ps = owners[player]
+	local slot = ps and ps.slots[index]
+	if slot and not slot.stolen then
+		return slot.itemId, slot.mut
+	end
+	return nil, nil
+end
+
+function Plots.removeSlot(player: Player, index: number)
+	local ps = owners[player]
+	if ps and ps.slots[index] then
+		clearSlot(ps, index)
+	end
 end
 
 -- Claim / release ---------------------------------------------------------------
@@ -2725,21 +3337,142 @@ function Plots.claim(player: Player, savedItems: { any })
 	local ps = { player = player, plot = plot, slots = {}, lockedUntil = 0 }
 	owners[player] = ps
 	player:SetAttribute("PlotId", plot.model.Name)
+	Plots.setFloors(player, Data.floors(player))
 
 	for _, entry in savedItems do
 		if type(entry) == "table" and Config.Items[entry.id] then
 			local mut = if Config.Mutations[entry.mut] then entry.mut else "None"
 			local index = tonumber(entry.slot)
-			if not index or index < 1 or index > Config.SLOTS_PER_PLOT or ps.slots[index] then
+			if not index or index < 1 or index > #ps.plot.slots or ps.slots[index] then
 				index = Plots.freeSlot(player)
 			end
 			if index then
-				setSlot(ps, index, entry.id, mut)
+				setSlot(ps, index, entry.id, mut, true)
 			end
 		end
 	end
 
+	-- Tutorial for brand new players
+	local data = Data.get(player)
+	if data and not data.tutorialDone and (#savedItems > 0 or data.rebirths > 0) then
+		data.tutorialDone = true -- returning player from before the tutorial existed
+		player:SetAttribute("TutorialDone", true)
+	end
+	if data and not data.tutorialDone then
+		Plots.setTutorial(player, 1)
+	end
+
 	return ps
+end
+
+-- Floors: one extra floor (10 more slots) per rebirth ---------------------------------
+
+local elevatorCooldown: { [Player]: number } = {}
+
+local function wireCollect(plot, index: number)
+	plot.slots[index].collect.Touched:Connect(function(hit)
+		local player = playerFromHit(hit)
+		local ps = player and owners[player]
+		if ps and ps.plot == plot then
+			Plots.collect(ps, index)
+		end
+	end)
+end
+
+local function wireElevator(plot, pad: BasePart)
+	pad.Touched:Connect(function(hit)
+		local player = playerFromHit(hit)
+		if not player then
+			return
+		end
+		local t = os.clock()
+		if t - (elevatorCooldown[player] or 0) < 1 then
+			return
+		end
+		local target = pad:GetAttribute("TargetFloor")
+		local char = player.Character
+		if type(target) == "number" and char and (target == 0 or plot.floors[target]) then
+			elevatorCooldown[player] = t
+			char:PivotTo(World.elevatorArrival(plot, target))
+		end
+	end)
+end
+
+function Plots.setFloors(player: Player, count: number)
+	local ps = owners[player]
+	if not ps then
+		return
+	end
+	local plot = ps.plot
+	count = math.clamp(count, 0, Config.MAX_REBIRTHS)
+	for level = #plot.floors + 1, count do
+		local firstNew = #plot.slots + 1
+		local pads = World.buildFloor(plot, level)
+		table.insert(pads, World.buildUpPad(plot, level))
+		for i = firstNew, #plot.slots do
+			wireCollect(plot, i)
+		end
+		for _, pad in pads do
+			wireElevator(plot, pad)
+		end
+	end
+	player:SetAttribute("Floors", #plot.floors + 1)
+end
+
+-- Admin /reset: remove every upper floor.
+function Plots.resetFloors(player: Player)
+	local ps = owners[player]
+	if ps then
+		World.clearFloors(ps.plot)
+		player:SetAttribute("Floors", 1)
+	end
+end
+
+-- Tutorial ------------------------------------------------------------------------------
+
+function Plots.setTutorial(player: Player, step: number?)
+	local ps = owners[player]
+	player:SetAttribute("TutorialStep", step)
+	if not step or not ps then
+		player:SetAttribute("TutorialTarget", nil)
+		return
+	end
+	local plot = ps.plot
+	if step == 1 then
+		player:SetAttribute("TutorialTarget", Vector3.new(0, 4, plot.cf.Position.Z))
+	elseif step == 3 then
+		player:SetAttribute("TutorialTarget", plot.lockPad.Position + Vector3.new(0, 2, 0))
+	end
+end
+
+function Plots.finishTutorial(player: Player, skipped: boolean?)
+	local data = Data.get(player)
+	if not data or data.tutorialDone then
+		return
+	end
+	data.tutorialDone = true
+	Plots.setTutorial(player, nil)
+	player:SetAttribute("TutorialDone", true)
+	if not skipped then
+		Data.addCash(player, 500)
+		notify(player, "🎓 Tutorial complete! Here's $500. Now go get rich!", GOLD)
+	end
+end
+
+function Plots.tutorialEvent(player: Player, event: string, index: number?)
+	local step = player:GetAttribute("TutorialStep")
+	local ps = owners[player]
+	if not step or not ps then
+		return
+	end
+	if step == 1 and event == "arrived" and index then
+		Plots.setTutorial(player, 2)
+		player:SetAttribute("TutorialTarget", ps.plot.slots[index].collect.Position + Vector3.new(0, 2, 0))
+	elseif step == 2 and event == "collected" then
+		Plots.setTutorial(player, 3)
+	elseif step == 3 and event == "locked" then
+		Plots.finishTutorial(player)
+	end
 end
 
 function Plots.serialize(player: Player): { any }
@@ -2748,7 +3481,7 @@ function Plots.serialize(player: Player): { any }
 	if not ps then
 		return list
 	end
-	for i = 1, Config.SLOTS_PER_PLOT do
+	for i = 1, #ps.plot.slots do
 		local slot = ps.slots[i]
 		if slot and not slot.stolen then
 			table.insert(list, { id = slot.itemId, mut = slot.mut, slot = i })
@@ -2763,7 +3496,7 @@ local function cancelHeistsAgainst(ps)
 		if carry.victimPs == ps then
 			carries[thief] = nil
 			carry.model:Destroy()
-			setWalkSpeed(thief, Config.NORMAL_WALKSPEED)
+			setWalkSpeed(thief)
 			thief:SetAttribute("Carrying", nil)
 			notify(thief, "The owner is gone — the item vanished!", RED)
 		end
@@ -2776,7 +3509,7 @@ function Plots.clearItems(player: Player)
 		return
 	end
 	cancelHeistsAgainst(ps)
-	for i = 1, Config.SLOTS_PER_PLOT do
+	for i = 1, #ps.plot.slots do
 		clearSlot(ps, i)
 	end
 end
@@ -2789,6 +3522,7 @@ function Plots.release(player: Player)
 	end
 	Plots.clearItems(player)
 	local plot = ps.plot
+	World.clearFloors(plot)
 	plot.owner = nil
 	plot.signLabel.Text = "Empty Room"
 	plot.model:SetAttribute("Locked", false)
@@ -2796,6 +3530,7 @@ function Plots.release(player: Player)
 	plot.lockLabel.Text = "🔒 LOCK BASE"
 	owners[player] = nil
 	fullWarned[player] = nil
+	elevatorCooldown[player] = nil
 	if player.RespawnLocation == plot.spawn then
 		player.RespawnLocation = nil
 	end
@@ -2910,7 +3645,7 @@ function Plots.trySteal(thief: Player, ps, index: number, model: Model)
 		model = carried,
 	}
 	thief:SetAttribute("Carrying", label)
-	setWalkSpeed(thief, Config.CARRY_WALKSPEED)
+	setWalkSpeed(thief)
 
 	fx(ps.player, "alarm", nil, nil)
 	notify(ps.player, "⚠ " .. thief.DisplayName .. " is stealing your " .. label .. "! Bonk them!", RED)
@@ -2925,7 +3660,7 @@ function Plots.dropCarry(thief: Player, reason: string?)
 	carries[thief] = nil
 	carry.model:Destroy()
 	thief:SetAttribute("Carrying", nil)
-	setWalkSpeed(thief, Config.NORMAL_WALKSPEED)
+	setWalkSpeed(thief)
 
 	local ps = carry.victimPs
 	local slot = ps.slots[carry.index]
@@ -2955,7 +3690,7 @@ local function deliver(thief: Player, carry)
 	carries[thief] = nil
 	carry.model:Destroy()
 	thief:SetAttribute("Carrying", nil)
-	setWalkSpeed(thief, Config.NORMAL_WALKSPEED)
+	setWalkSpeed(thief)
 
 	local vps = carry.victimPs
 	local vslot = vps.slots[carry.index]
@@ -2973,9 +3708,9 @@ end
 
 function Plots.tick(dt: number)
 	for player, ps in owners do
-		local mult = Data.multiplier(player)
+		local mult = Data.multiplier(player) * (Events.mods().incomeMult or 1)
 		local rate = 0
-		for i = 1, Config.SLOTS_PER_PLOT do
+		for i = 1, #ps.plot.slots do
 			local slot = ps.slots[i]
 			if slot and not slot.stolen then
 				local income = Config.itemIncome(slot.itemId, slot.mut) * mult
@@ -2988,7 +3723,7 @@ function Plots.tick(dt: number)
 	end
 end
 
-local function collect(ps, index: number)
+function Plots.collect(ps, index: number)
 	local slot = ps.slots[index]
 	if not slot or slot.stored < 1 then
 		return
@@ -2998,6 +3733,7 @@ local function collect(ps, index: number)
 	Data.addCash(ps.player, amount)
 	fx(ps.player, "cash", amount, ps.plot.slots[index].collect.Position)
 	ps.plot.slots[index].label.Text = Config.money(slot.stored)
+	Plots.tutorialEvent(ps.player, "collected")
 end
 
 local function updateLocksAndHeists()
@@ -3028,6 +3764,10 @@ local function updateLocksAndHeists()
 		end
 	end
 
+	for _, player in Players:GetPlayers() do
+		Plots.applySpeed(player)
+	end
+
 	for thief, carry in carries do
 		local root = liveRoot(thief)
 		local tps = owners[thief]
@@ -3045,23 +3785,19 @@ function Plots.init(plots, notifyFn, fxFn)
 	fx = fxFn
 
 	for _, plot in plotList do
-		for index, slotParts in plot.slots do
-			slotParts.collect.Touched:Connect(function(hit)
-				local player = playerFromHit(hit)
-				local ps = player and owners[player]
-				if ps and ps.plot == plot then
-					collect(ps, index)
-				end
-			end)
+		for index in plot.slots do
+			wireCollect(plot, index)
 		end
 
 		plot.lockPad.Touched:Connect(function(hit)
 			local player = playerFromHit(hit)
 			local ps = player and owners[player]
 			if ps and ps.plot == plot and not isLocked(ps) then
-				ps.lockedUntil = now() + Config.LOCK_DURATION
-				notify(player, ("Base locked for %d seconds!"):format(Config.LOCK_DURATION), GREEN)
+				local duration = Data.lockDuration(player)
+				ps.lockedUntil = now() + duration
+				notify(player, ("Base locked for %d seconds!"):format(duration), GREEN)
 				updateLocksAndHeists()
+				Plots.tutorialEvent(player, "locked")
 			end
 		end)
 	end
@@ -3075,6 +3811,538 @@ function Plots.init(plots, notifyFn, fxFn)
 end
 
 return Plots
+]=])
+make("ModuleScript", "Shop", server, [=[
+-- Shop: upgrades, lucky crates, Robux Game Passes and player settings.
+-- The client talks to it through the "Shop" RemoteFunction:
+--   Shop:InvokeServer("upgrade", "Speed")
+--   Shop:InvokeServer("crate", "Golden")
+--   Shop:InvokeServer("settings", "music", false)
+--   Shop:InvokeServer("skipTutorial")
+-- Game Pass purchases are prompted on the client and checked here.
+
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Data = require(script.Parent.Data)
+local Plots = require(script.Parent.Plots)
+
+local Shop = {}
+
+local GOLD = Color3.fromRGB(255, 210, 80)
+
+local notify: (Player?, string, Color3?) -> () = function() end
+local fx: (Player, string, any, any) -> () = function() end
+local lastCall: { [Player]: number } = {}
+
+-- Crates ---------------------------------------------------------------------------
+
+local function rollCrate(crate, lucky: boolean): (string, string)
+	local list = {}
+	local total = 0
+	for _, rarity in Config.RarityOrder do
+		local w = crate.weights[rarity]
+		if w and #Config.ItemsByRarity[rarity] > 0 then
+			if lucky then
+				w *= 1 + 0.6 * (Config.rarityIndex(rarity) - 1)
+			end
+			table.insert(list, { rarity = rarity, weight = w })
+			total += w
+		end
+	end
+	local pick = math.random() * total
+	local rarity = list[#list].rarity
+	for _, entry in list do
+		pick -= entry.weight
+		if pick <= 0 then
+			rarity = entry.rarity
+			break
+		end
+	end
+	local pool = Config.ItemsByRarity[rarity]
+	local itemId = pool[math.random(1, #pool)]
+
+	local mut = "None"
+	local boost = crate.mutBoost * (if lucky then 1.5 else 1)
+	for _, m in Config.MutationOrder do
+		if math.random() < Config.Mutations[m].chance * boost then
+			mut = m
+			break
+		end
+	end
+	return itemId, mut
+end
+
+local function buyCrate(player: Player, key: string)
+	local crate = Config.Crates[key]
+	local data = Data.get(player)
+	if not crate or not data then
+		return false, "Unknown crate."
+	end
+	if data.cash < crate.price then
+		return false, "You need " .. Config.money(crate.price) .. " for this crate."
+	end
+	if Plots.freeSlotCount(player) <= 0 then
+		return false, "Your room is full! Sell something first."
+	end
+	Data.addCash(player, -crate.price)
+	local itemId, mut = rollCrate(crate, Data.hasPass(player, "LuckyCrates"))
+	Plots.addItem(player, itemId, mut)
+	local label = Config.itemLabel(itemId, mut)
+	local rarity = Config.Items[itemId].rarity
+	if Config.rarityIndex(rarity) >= 5 then
+		notify(nil, "🎁 " .. player.DisplayName .. " opened a " .. crate.name .. " and got a " .. string.upper(rarity) .. " " .. label .. "!", Config.Rarities[rarity].color)
+	end
+	return true, "You got: " .. label .. "!", itemId, mut
+end
+
+-- Upgrades -------------------------------------------------------------------------
+
+local function buyUpgrade(player: Player, key: string)
+	local upgrade = Config.Upgrades[key]
+	local data = Data.get(player)
+	if not upgrade or not data then
+		return false, "Unknown upgrade."
+	end
+	local level = data.upgrades[key] or 0
+	if level >= upgrade.max then
+		return false, upgrade.name .. " is already MAX!"
+	end
+	local cost = Config.upgradeCost(key, level)
+	if data.cash < cost then
+		return false, "You need " .. Config.money(cost) .. "."
+	end
+	data.upgrades[key] = level + 1
+	Data.addCash(player, -cost)
+	Data.refreshFull(player)
+	Plots.applySpeed(player)
+	fx(player, "buy", nil, "Rare")
+	return true, upgrade.name .. " is now level " .. (level + 1) .. "!"
+end
+
+-- Game Passes -------------------------------------------------------------------------
+
+local function addVipTag(player: Player)
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	if not head or head:FindFirstChild("VipTag") then
+		return
+	end
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "VipTag"
+	bb.Size = UDim2.fromOffset(90, 28)
+	bb.StudsOffset = Vector3.new(0, 2.6, 0)
+	bb.MaxDistance = 60
+	bb.Parent = head
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.Text = "👑 VIP"
+	label.TextColor3 = Color3.fromRGB(255, 215, 70)
+	label.TextStrokeTransparency = 0
+	label.Parent = bb
+end
+
+local function grantPass(player: Player, key: string)
+	local data = Data.get(player)
+	if not data then
+		return
+	end
+	data.passes[key] = true
+	Data.refreshFull(player)
+	Plots.applySpeed(player)
+	if key == "VIP" then
+		addVipTag(player)
+	end
+end
+
+local function passKeyFromId(id: number): string?
+	for key, pass in Config.GamePasses do
+		if pass.id ~= 0 and pass.id == id then
+			return key
+		end
+	end
+	return nil
+end
+
+function Shop.checkPasses(player: Player)
+	for key, pass in Config.GamePasses do
+		if pass.id ~= 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.id)
+			end)
+			if ok and owns then
+				grantPass(player, key)
+			end
+		end
+	end
+end
+
+-- Remote ------------------------------------------------------------------------------
+
+local function handle(player: Player, action: any, key: any, value: any)
+	local t = os.clock()
+	if t - (lastCall[player] or 0) < 0.15 then
+		return false, "Slow down!"
+	end
+	lastCall[player] = t
+	if type(action) ~= "string" then
+		return false, "?"
+	end
+
+	if action == "upgrade" and type(key) == "string" then
+		return buyUpgrade(player, key)
+	elseif action == "crate" and type(key) == "string" then
+		return buyCrate(player, key)
+	elseif action == "settings" and type(key) == "string" and type(value) == "boolean" then
+		local data = Data.get(player)
+		if data and data.settings[key] ~= nil then
+			data.settings[key] = value
+			Data.refreshFull(player)
+			return true, "Saved"
+		end
+		return false, "?"
+	elseif action == "skipTutorial" then
+		Plots.finishTutorial(player, true)
+		return true, "Tutorial skipped"
+	end
+	return false, "?"
+end
+
+function Shop.init(notifyFn, fxFn)
+	notify = notifyFn
+	fx = fxFn
+
+	local remote = Instance.new("RemoteFunction")
+	remote.Name = "Shop"
+	remote.Parent = ReplicatedStorage:WaitForChild("Remotes")
+	remote.OnServerInvoke = function(player, action, key, value)
+		local ok, a, b, c, d = pcall(handle, player, action, key, value)
+		if not ok then
+			warn("[Shop] " .. tostring(a))
+			return false, "Something went wrong."
+		end
+		return a, b, c, d
+	end
+
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		if not purchased then
+			return
+		end
+		local key = passKeyFromId(passId)
+		if key then
+			grantPass(player, key)
+			notify(player, "Thanks for buying " .. Config.GamePasses[key].name .. "! ❤", GOLD)
+			notify(nil, "💎 " .. player.DisplayName .. " just got " .. Config.GamePasses[key].name .. "!", GOLD)
+		end
+	end)
+
+	local function hook(player: Player)
+		player.CharacterAdded:Connect(function()
+			task.wait(1)
+			if Data.hasPass(player, "VIP") then
+				addVipTag(player)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(hook)
+	for _, player in Players:GetPlayers() do
+		hook(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		lastCall[player] = nil
+	end)
+end
+
+return Shop
+]=])
+make("ModuleScript", "Trade", server, [=[
+-- Trading between two players.
+-- Flow: A sends a request -> B accepts -> both pick furniture from their room
+-- -> both press Ready -> 3 second countdown -> the items swap rooms.
+-- Changing an offer un-readies both players, so nobody can be tricked.
+--
+-- Client -> server ("Trade" RemoteEvent):
+--   "request", userId     "respond", userId, accept
+--   "offer", slotIndex    "ready", bool        "cancel"
+-- Server -> client:
+--   "request", userId, name     "state", table     "closed", reason
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Plots = require(script.Parent.Plots)
+
+local Trade = {}
+
+local MAX_OFFER = 8
+local REQUEST_TIMEOUT = 25
+
+local GREEN = Color3.fromRGB(110, 255, 130)
+local RED = Color3.fromRGB(255, 90, 90)
+
+local remote: RemoteEvent
+local notify: (Player?, string, Color3?) -> () = function() end
+local sessions: { [Player]: any } = {} -- player -> session
+local requests: { [Player]: { [Player]: number } } = {} -- target -> { from -> time }
+
+local function other(session, player: Player): Player
+	return if session.a == player then session.b else session.a
+end
+
+local function offerList(session, player: Player)
+	local list = {}
+	for slot, item in session.offers[player] do
+		table.insert(list, { slot = slot, id = item.id, mut = item.mut })
+	end
+	table.sort(list, function(x, y)
+		return x.slot < y.slot
+	end)
+	return list
+end
+
+local function sendState(session)
+	for _, p in { session.a, session.b } do
+		local o = other(session, p)
+		remote:FireClient(p, "state", {
+			partner = o.DisplayName,
+			partnerId = o.UserId,
+			inventory = Plots.inventory(p),
+			mine = offerList(session, p),
+			theirs = offerList(session, o),
+			myReady = session.ready[p] == true,
+			theirReady = session.ready[o] == true,
+			countdown = session.countdown,
+		})
+	end
+end
+
+local function close(session, reason: string)
+	if sessions[session.a] == session then
+		sessions[session.a] = nil
+	end
+	if sessions[session.b] == session then
+		sessions[session.b] = nil
+	end
+	session.closed = true
+	for _, p in { session.a, session.b } do
+		if p.Parent then
+			remote:FireClient(p, "closed", reason)
+		end
+	end
+end
+
+local function count(t): number
+	local n = 0
+	for _ in t do
+		n += 1
+	end
+	return n
+end
+
+local function execute(session)
+	local a, b = session.a, session.b
+	-- Every offered item must still be exactly where it was
+	for _, p in { a, b } do
+		for slot, item in session.offers[p] do
+			local id, mut = Plots.slotItem(p, slot)
+			if id ~= item.id or mut ~= item.mut then
+				close(session, "An item changed (sold or stolen) — trade cancelled.")
+				return
+			end
+		end
+	end
+	local na, nb = count(session.offers[a]), count(session.offers[b])
+	if Plots.freeSlotCount(a) + na < nb then
+		close(session, a.DisplayName .. "'s room doesn't have enough space.")
+		return
+	end
+	if Plots.freeSlotCount(b) + nb < na then
+		close(session, b.DisplayName .. "'s room doesn't have enough space.")
+		return
+	end
+
+	for slot in session.offers[a] do
+		Plots.removeSlot(a, slot)
+	end
+	for slot in session.offers[b] do
+		Plots.removeSlot(b, slot)
+	end
+	for _, item in session.offers[a] do
+		Plots.addItem(b, item.id, item.mut)
+	end
+	for _, item in session.offers[b] do
+		Plots.addItem(a, item.id, item.mut)
+	end
+	close(session, "done")
+	notify(a, "🤝 Trade with " .. b.DisplayName .. " complete!", GREEN)
+	notify(b, "🤝 Trade with " .. a.DisplayName .. " complete!", GREEN)
+end
+
+local function unready(session)
+	session.ready = {}
+	session.countdown = nil
+	session.token = nil
+end
+
+local function maybeStart(session)
+	if not (session.ready[session.a] and session.ready[session.b]) then
+		return
+	end
+	if count(session.offers[session.a]) + count(session.offers[session.b]) == 0 then
+		session.ready = {}
+		return
+	end
+	local token = {}
+	session.token = token
+	task.spawn(function()
+		for n = 3, 1, -1 do
+			if session.token ~= token or session.closed then
+				return
+			end
+			session.countdown = n
+			sendState(session)
+			task.wait(1)
+		end
+		if session.token == token and not session.closed then
+			execute(session)
+		end
+	end)
+end
+
+local function onEvent(player: Player, action: any, arg1: any, arg2: any)
+	if type(action) ~= "string" then
+		return
+	end
+
+	if action == "request" then
+		local target = if type(arg1) == "number" then Players:GetPlayerByUserId(arg1) else nil
+		if not target or target == player then
+			return
+		end
+		if sessions[player] then
+			notify(player, "Finish your current trade first.", RED)
+			return
+		end
+		if sessions[target] then
+			notify(player, target.DisplayName .. " is already trading.", RED)
+			return
+		end
+		requests[target] = requests[target] or {}
+		local last = requests[target][player]
+		if last and os.clock() - last < REQUEST_TIMEOUT then
+			notify(player, "You already asked " .. target.DisplayName .. ". Wait for an answer!", RED)
+			return
+		end
+		requests[target][player] = os.clock()
+		remote:FireClient(target, "request", player.UserId, player.DisplayName)
+		notify(player, "Trade request sent to " .. target.DisplayName .. "!", GREEN)
+
+	elseif action == "respond" then
+		local from = if type(arg1) == "number" then Players:GetPlayerByUserId(arg1) else nil
+		local pending = requests[player]
+		local sentAt = from and pending and pending[from]
+		if pending and from then
+			pending[from] = nil
+		end
+		if not from or not sentAt or os.clock() - sentAt > REQUEST_TIMEOUT then
+			return
+		end
+		if arg2 ~= true then
+			notify(from, player.DisplayName .. " declined your trade.", RED)
+			return
+		end
+		if sessions[player] or sessions[from] then
+			notify(player, "One of you is already trading.", RED)
+			return
+		end
+		local session = { a = from, b = player, offers = { [from] = {}, [player] = {} }, ready = {} }
+		sessions[from] = session
+		sessions[player] = session
+		sendState(session)
+
+	elseif action == "offer" then
+		local session = sessions[player]
+		local slot = tonumber(arg1)
+		if not session or not slot or session.countdown then
+			return
+		end
+		local offers = session.offers[player]
+		if offers[slot] then
+			offers[slot] = nil
+		else
+			local id, mut = Plots.slotItem(player, slot)
+			if not id then
+				return
+			end
+			if count(offers) >= MAX_OFFER then
+				notify(player, "You can offer up to " .. MAX_OFFER .. " items.", RED)
+				return
+			end
+			offers[slot] = { id = id, mut = mut }
+		end
+		unready(session)
+		sendState(session)
+
+	elseif action == "ready" then
+		local session = sessions[player]
+		if not session then
+			return
+		end
+		if arg1 == true then
+			session.ready[player] = true
+			sendState(session)
+			maybeStart(session)
+		else
+			unready(session)
+			sendState(session)
+		end
+
+	elseif action == "cancel" then
+		local session = sessions[player]
+		if session then
+			close(session, player.DisplayName .. " cancelled the trade.")
+		end
+	end
+end
+
+function Trade.init(notifyFn)
+	notify = notifyFn
+	remote = Instance.new("RemoteEvent")
+	remote.Name = "Trade"
+	remote.Parent = ReplicatedStorage:WaitForChild("Remotes")
+	remote.OnServerEvent:Connect(function(player, action, arg1, arg2)
+		local ok, err = pcall(onEvent, player, action, arg1, arg2)
+		if not ok then
+			warn("[Trade] " .. tostring(err))
+		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		local session = sessions[player]
+		if session then
+			close(session, player.DisplayName .. " left the game.")
+		end
+		requests[player] = nil
+		for _, list in requests do
+			list[player] = nil
+		end
+	end)
+end
+
+-- Cancel trades when someone rebirths (their items are wiped).
+function Trade.cancelFor(player: Player)
+	local session = sessions[player]
+	if session then
+		close(session, "Trade cancelled.")
+	end
+end
+
+return Trade
 ]=])
 make("ModuleScript", "World", server, [=[
 --[[
@@ -3161,66 +4429,55 @@ local function surfaceText(adornee: BasePart, text: string, color: Color3, bg: C
 	return label
 end
 
-local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3)
-	local model = Instance.new("Model")
-	model.Name = "Plot" .. id
-	model:SetAttribute("Locked", false)
-	model:SetAttribute("Accent", color)
+local GLASS = Color3.fromRGB(190, 225, 255)
+local FLOOR_HEIGHT = 11.3 -- keep in sync with Config.FLOOR_HEIGHT
+local SLOTS_PER_FLOOR = 10
 
-	local wallColor = color
-	local trim = color:Lerp(Color3.new(1, 1, 1), 0.5)
-
-	part(model, Vector3.new(PLOT_HALF_X * 2, 1, PLOT_HALF_Z * 2), cf * CFrame.new(0, -0.5, 0), Color3.fromRGB(225, 200, 170), Enum.Material.WoodPlanks)
-
-	-- Walls (front wall has a 14-stud doorway facing the conveyor)
-	-- Back and side walls have a band of windows between y = 4 and y = 8.
-	local glass = Color3.fromRGB(190, 225, 255)
-	local function windowWall(length: number, alongX: boolean, offset: number, pillars: { number }, pillarWidth: number, windows: { number }, windowWidth: number)
-		local function place(size: Vector3, along: number, y: number, c: Color3, mat: Enum.Material?, props: { [string]: any }?)
-			local pos = if alongX then Vector3.new(along, y, offset) else Vector3.new(offset, y, along)
-			local sz = if alongX then size else Vector3.new(size.Z, size.Y, size.X)
-			return part(model, sz, cf * CFrame.new(pos), c, mat, props)
-		end
-		place(Vector3.new(length, 4, 1), 0, 2, wallColor)
-		place(Vector3.new(length, 2, 1), 0, 9, wallColor)
-		for _, at in pillars do
-			place(Vector3.new(pillarWidth, 4, 1), at, 6, wallColor)
-		end
-		for _, at in windows do
-			place(Vector3.new(windowWidth, 4, 0.3), at, 6, glass, Enum.Material.Glass, { Transparency = 0.55 })
-			place(Vector3.new(windowWidth, 0.3, 1.6), at, 4.1, trim)
-		end
+-- A wall with a band of windows between y = 4 and y = 8 (relative to `cf`).
+local function windowWall(model: Instance, cf: CFrame, wallColor: Color3, trim: Color3, length: number, alongX: boolean, offset: number, pillars: { number }, pillarWidth: number, windows: { number }, windowWidth: number)
+	local function place(size: Vector3, along: number, y: number, c: Color3, mat: Enum.Material?, props: { [string]: any }?)
+		local pos = if alongX then Vector3.new(along, y, offset) else Vector3.new(offset, y, along)
+		local sz = if alongX then size else Vector3.new(size.Z, size.Y, size.X)
+		return part(model, sz, cf * CFrame.new(pos), c, mat, props)
 	end
-	windowWall(56, true, 29.5, { -25.5, -8.5, 8.5, 25.5 }, 5, { -17, 0, 17 }, 12)
-	windowWall(60, false, -27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
-	windowWall(60, false, 27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
-	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(-17.5, 5, -29.5), wallColor)
-	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(17.5, 5, -29.5), wallColor)
-	-- Trim along the top of the walls
+	place(Vector3.new(length, 4, 1), 0, 2, wallColor)
+	place(Vector3.new(length, 2, 1), 0, 9, wallColor)
+	for _, at in pillars do
+		place(Vector3.new(pillarWidth, 4, 1), at, 6, wallColor)
+	end
+	for _, at in windows do
+		place(Vector3.new(windowWidth, 4, 0.3), at, 6, GLASS, Enum.Material.Glass, { Transparency = 0.55 })
+		place(Vector3.new(windowWidth, 0.3, 1.6), at, 4.1, trim)
+	end
+end
+
+-- Back + side walls, wall trim and the roof with a skylight. `cf` is the floor's origin.
+local function shell(model: Instance, cf: CFrame, color: Color3, wallColor: Color3, trim: Color3)
+	windowWall(model, cf, wallColor, trim, 56, true, 29.5, { -25.5, -8.5, 8.5, 25.5 }, 5, { -17, 0, 17 }, 12)
+	windowWall(model, cf, wallColor, trim, 60, false, -27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
+	windowWall(model, cf, wallColor, trim, 60, false, 27.5, { -28.4, -14.2, 0, 14.2, 28.4 }, 3.2, { -21.3, -7.1, 7.1, 21.3 }, 11)
 	part(model, Vector3.new(57, 0.6, 1.4), cf * CFrame.new(0, 10.3, 29.5), trim)
 	part(model, Vector3.new(1.4, 0.6, 61), cf * CFrame.new(-27.5, 10.3, 0), trim)
 	part(model, Vector3.new(1.4, 0.6, 61), cf * CFrame.new(27.5, 10.3, 0), trim)
 
-	-- Sign above the door
-	local sign = part(model, Vector3.new(16, 3.2, 1), cf * CFrame.new(0, 11.8, -29.5), Color3.fromRGB(40, 35, 55))
-	local signLabel = surfaceText(sign, "Empty Room", Color3.new(1, 1, 1), Color3.fromRGB(40, 35, 55))
-
-	-- Laser barrier shown while the base is locked
-	local barrier = part(model, Vector3.new(14, 10, 0.4), cf * CFrame.new(0, 5, -29.5), Color3.fromRGB(255, 40, 70), Enum.Material.Neon, {
-		CanCollide = false,
-		CanTouch = false,
-		CanQuery = false,
-		Transparency = 1,
-		Name = "Barrier",
+	local roofColor = color:Lerp(Color3.fromRGB(60, 50, 70), 0.55)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(-20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(20.25, 10.9, 0), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, -22.75), roofColor)
+	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, 22.75), roofColor)
+	part(model, Vector3.new(24, 0.3, 30), cf * CFrame.new(0, 10.9, 0), GLASS, Enum.Material.Glass, {
+		Transparency = 0.6,
+		Name = "Skylight",
 	})
+end
 
-	-- Display slots with a collect button behind each one
-	local slots = {}
+-- 10 display pads with a collect button in front of each one.
+local function buildSlots(model: Instance, cf: CFrame, color: Color3, firstIndex: number, slots)
 	local xs = { -20, -10, 0, 10, 20 }
 	local rows = { -6, 12 }
 	for r, z in rows do
 		for c, x in xs do
-			local index = (r - 1) * #xs + c
+			local index = firstIndex + (r - 1) * #xs + c - 1
 			part(model, Vector3.new(8.8, 0.3, 8.8), cf * CFrame.new(x, 0.15, z), color:Lerp(Color3.new(0, 0, 0), 0.25))
 			local pad = part(model, Vector3.new(8, 0.4, 8), cf * CFrame.new(x, 0.2, z), Color3.fromRGB(250, 245, 235), Enum.Material.Marble, {
 				Name = "Slot" .. index,
@@ -3233,6 +4490,113 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 			slots[index] = { pad = pad, collect = collect, label = label }
 		end
 	end
+end
+
+-- Elevator pads: step on one to go up or down a floor.
+local function elevatorPad(model: Instance, cf: CFrame, x: number, up: boolean, target: number)
+	local pad = part(model, Vector3.new(5, 0.4, 5), cf * CFrame.new(x, 0.2, -24), if up then Color3.fromRGB(90, 200, 255) else Color3.fromRGB(255, 170, 80), Enum.Material.Neon, {
+		Name = if up then "ElevatorUp" else "ElevatorDown",
+		Transparency = 0.2,
+	})
+	pad:SetAttribute("TargetFloor", target)
+	billboard(pad, UDim2.fromOffset(120, 36), Vector3.new(0, 2.5, 0), if up then "⬆ UP" else "⬇ DOWN", Color3.new(1, 1, 1))
+	return pad
+end
+
+-- Origin of a floor (0 = ground floor).
+function World.floorCFrame(plot, level: number): CFrame
+	return plot.cf * CFrame.new(0, level * FLOOR_HEIGHT, 0)
+end
+
+-- Where to put someone arriving on a floor by elevator.
+function World.elevatorArrival(plot, level: number): CFrame
+	return World.floorCFrame(plot, level) * CFrame.new(-17.5, 3.5, -17)
+end
+
+-- Adds floor `level` (1, 2, 3...) on top of a room. Returns the new elevator pads.
+function World.buildFloor(plot, level: number): { BasePart }
+	local color = plot.model:GetAttribute("Accent") :: Color3
+	local wallColor = color
+	local trim = color:Lerp(Color3.new(1, 1, 1), 0.5)
+	local cf = World.floorCFrame(plot, level)
+
+	local model = Instance.new("Model")
+	model.Name = "Floor" .. level
+
+	-- Cover the skylight below so this floor is solid, then a wooden floor on top
+	part(model, Vector3.new(24, 0.25, 30), cf * CFrame.new(0, -0.125, 0), color:Lerp(Color3.fromRGB(60, 50, 70), 0.55))
+	part(model, Vector3.new(55, 0.1, 59), cf * CFrame.new(0, 0.05, 0), Color3.fromRGB(225, 200, 170), Enum.Material.WoodPlanks)
+
+	shell(model, cf, color, wallColor, trim)
+	-- Upper floors have a window wall at the front instead of a door
+	windowWall(model, cf, wallColor, trim, 56, true, -29.5, { -25.5, -8.5, 8.5, 25.5 }, 5, { -17, 0, 17 }, 12)
+	part(model, Vector3.new(57, 0.6, 1.4), cf * CFrame.new(0, 10.3, -29.5), trim)
+
+	-- Floor number on the outside
+	local sign = part(model, Vector3.new(10, 2.4, 0.4), cf * CFrame.new(0, 6, -30.3), Color3.fromRGB(40, 35, 55))
+	surfaceText(sign, "FLOOR " .. (level + 1), Color3.new(1, 1, 1), Color3.fromRGB(40, 35, 55))
+
+	buildSlots(model, cf, color, level * SLOTS_PER_FLOOR + 1, plot.slots)
+
+	local pads = { elevatorPad(model, cf, -14, false, level - 1) }
+	model.Parent = plot.model
+	plot.floors[level] = model
+	return pads
+end
+
+-- Adds an UP pad on the floor below `level` so people can reach it.
+function World.buildUpPad(plot, level: number): BasePart
+	local below = if level - 1 == 0 then plot.model else plot.floors[level - 1]
+	return elevatorPad(below, World.floorCFrame(plot, level - 1), -21, true, level)
+end
+
+-- Removes every upper floor (when the owner leaves).
+function World.clearFloors(plot)
+	for level, model in plot.floors do
+		model:Destroy()
+		plot.floors[level] = nil
+	end
+	for i = #plot.slots, SLOTS_PER_FLOOR + 1, -1 do
+		plot.slots[i] = nil
+	end
+	for _, d in plot.model:GetChildren() do
+		if d.Name == "ElevatorUp" then
+			d:Destroy()
+		end
+	end
+end
+
+local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3)
+	local model = Instance.new("Model")
+	model.Name = "Plot" .. id
+	model:SetAttribute("Locked", false)
+	model:SetAttribute("Accent", color)
+
+	local wallColor = color
+	local trim = color:Lerp(Color3.new(1, 1, 1), 0.5)
+
+	part(model, Vector3.new(PLOT_HALF_X * 2, 1, PLOT_HALF_Z * 2), cf * CFrame.new(0, -0.5, 0), Color3.fromRGB(225, 200, 170), Enum.Material.WoodPlanks)
+
+	-- Walls, roof and skylight (the front wall has a 14-stud doorway facing the conveyor)
+	shell(model, cf, color, wallColor, trim)
+	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(-17.5, 5, -29.5), wallColor)
+	part(model, Vector3.new(21, 10, 1), cf * CFrame.new(17.5, 5, -29.5), wallColor)
+
+	-- Sign above the door (sticks out a little so floors above don't cover it)
+	local sign = part(model, Vector3.new(16, 3.2, 1), cf * CFrame.new(0, 11.8, -30.4), Color3.fromRGB(40, 35, 55))
+	local signLabel = surfaceText(sign, "Empty Room", Color3.new(1, 1, 1), Color3.fromRGB(40, 35, 55))
+
+	-- Laser barrier shown while the base is locked
+	local barrier = part(model, Vector3.new(14, 10, 0.4), cf * CFrame.new(0, 5, -29.5), Color3.fromRGB(255, 40, 70), Enum.Material.Neon, {
+		CanCollide = false,
+		CanTouch = false,
+		CanQuery = false,
+		Transparency = 1,
+		Name = "Barrier",
+	})
+
+	local slots = {}
+	buildSlots(model, cf, color, 1, slots)
 
 	-- Lock pad
 	local lockPad = part(model, Vector3.new(6, 0.4, 6), cf * CFrame.new(20, 0.2, -21), Color3.fromRGB(255, 70, 90), Enum.Material.Neon, {
@@ -3240,16 +4604,6 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		Transparency = 0.3,
 	})
 	local lockLabel = billboard(lockPad, UDim2.fromOffset(160, 40), Vector3.new(0, 3, 0), "🔒 LOCK BASE", Color3.new(1, 1, 1))
-
-	-- Roof with a big glass skylight in the middle
-	local roofColor = color:Lerp(Color3.fromRGB(60, 50, 70), 0.55)
-	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(-20.25, 10.9, 0), roofColor)
-	part(model, Vector3.new(16.5, 0.8, 61), cf * CFrame.new(20.25, 10.9, 0), roofColor)
-	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, -22.75), roofColor)
-	part(model, Vector3.new(24, 0.8, 15.5), cf * CFrame.new(0, 10.9, 22.75), roofColor)
-	part(model, Vector3.new(24, 0.3, 30), cf * CFrame.new(0, 10.9, 0), Color3.fromRGB(190, 225, 255), Enum.Material.Glass, {
-		Transparency = 0.6,
-	})
 
 	-- Players spawn straight into their own room
 	local spawn = Instance.new("SpawnLocation")
@@ -3275,6 +4629,7 @@ local function buildPlot(parent: Instance, id: number, cf: CFrame, color: Color3
 		model = model,
 		cf = cf,
 		slots = slots,
+		floors = {} :: { [number]: Model },
 		lockPad = lockPad,
 		lockLabel = lockLabel,
 		barrier = barrier,
@@ -3290,7 +4645,7 @@ World.surfaceText = surfaceText
 
 function World.isInside(plot, position: Vector3): boolean
 	local lp = plot.cf:PointToObjectSpace(position)
-	return math.abs(lp.X) <= PLOT_HALF_X and math.abs(lp.Z) <= PLOT_HALF_Z and lp.Y > -5 and lp.Y < 25
+	return math.abs(lp.X) <= PLOT_HALF_X and math.abs(lp.Z) <= PLOT_HALF_Z and lp.Y > -5 and lp.Y < (#plot.floors + 1) * FLOOR_HEIGHT + 14
 end
 
 function World.homeCFrame(plot): CFrame
@@ -3563,18 +4918,21 @@ local carryLabel = label(carryFrame, {
 
 -- Side buttons --------------------------------------------------------------------------------
 
+-- (The Panels script adds Shop / Index / Trade / Settings buttons to this list.)
 local side = Instance.new("Frame")
+side.Name = "Side"
 side.BackgroundTransparency = 1
 side.AnchorPoint = Vector2.new(0, 0.5)
 side.Position = UDim2.new(0, 10, 0.5, 0)
-side.Size = UDim2.fromOffset(130, 130)
+side.Size = UDim2.fromOffset(120, 320)
 side.Parent = gui
 local sideLayout = Instance.new("UIListLayout")
-sideLayout.Padding = UDim.new(0, 10)
+sideLayout.Padding = UDim.new(0, 8)
+sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
 sideLayout.Parent = side
 
-local homeButton = button(side, "🏠 Home", Color3.fromRGB(80, 160, 255), { Size = UDim2.fromOffset(130, 52) })
-local rebirthButton = button(side, "♻ Rebirth", Color3.fromRGB(255, 150, 50), { Size = UDim2.fromOffset(130, 52) })
+local homeButton = button(side, "🏠 Home", Color3.fromRGB(80, 160, 255), { Size = UDim2.fromOffset(120, 42), LayoutOrder = 1 })
+local rebirthButton = button(side, "♻ Rebirth", Color3.fromRGB(255, 150, 50), { Size = UDim2.fromOffset(120, 42), LayoutOrder = 2 })
 
 -- Toasts ---------------------------------------------------------------------------------------
 
@@ -3671,7 +5029,11 @@ local function refreshPanel()
 	local rebirths = player:GetAttribute("Rebirths") or 0
 	local cost = player:GetAttribute("RebirthCost") or Config.rebirthCost(rebirths)
 	local nextMult = Config.multiplier(rebirths + 1)
-	panelInfo.Text = ("Cost: %s\nIncome becomes x%s\nYour cash and furniture will reset!"):format(Config.money(cost), tostring(nextMult))
+	if rebirths >= Config.MAX_REBIRTHS then
+		panelInfo.Text = ("👑 MAX REBIRTH (%d/%d)!\nYou have every floor. Amazing!"):format(rebirths, Config.MAX_REBIRTHS)
+		return
+	end
+	panelInfo.Text = ("Rebirth %d/%d • Cost: %s\nIncome x%s + a NEW FLOOR (10 more slots)\nYour cash and furniture will reset!"):format(rebirths + 1, Config.MAX_REBIRTHS, Config.money(cost), tostring(nextMult))
 end
 
 rebirthButton.Activated:Connect(function()
@@ -3891,9 +5253,21 @@ local SOUNDS = {
 	bonk = { id = "rbxasset://sounds/swordslash.wav", speed = 1, volume = 0.8 },
 }
 
+local HttpService = game:GetService("HttpService")
+local function setting(key: string): boolean
+	local raw = player:GetAttribute("SettingsJson")
+	if type(raw) ~= "string" then
+		return true
+	end
+	local ok, s = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	return not (ok and type(s) == "table" and s[key] == false)
+end
+
 local function playSound(name: string)
 	local info = SOUNDS[name]
-	if not info then
+	if not info or not setting("sfx") then
 		return
 	end
 	local sound = Instance.new("Sound")
@@ -3984,6 +5358,14 @@ local function cameraShake()
 end
 
 Remotes:WaitForChild("Fx").OnClientEvent:Connect(function(kind: string, a: any, b: any)
+	if not setting("effects") then
+		if kind == "cash" or kind == "buy" or kind == "bonk" or kind == "rebirth" then
+			playSound(kind)
+		elseif kind == "alarm" then
+			playSound("alarm")
+		end
+		return
+	end
 	if kind == "cash" then
 		playSound("cash")
 		if typeof(a) == "number" and typeof(b) == "Vector3" then
@@ -4090,4 +5472,950 @@ do
 	end)
 end
 ]=])
-print("Furniture Heist installed! Press Play to try it.")
+make("LocalScript", "Panels", client, [=[
+-- Furniture Heist — menus.
+-- Shop (upgrades, lucky crates, game passes), Index, Trading, Settings,
+-- music, the tutorial arrow, admin fly and big announcements.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local FONT = Enum.Font.FredokaOne
+local DARK = Color3.fromRGB(30, 26, 45)
+local DARK2 = Color3.fromRGB(48, 42, 70)
+local GREEN = Color3.fromRGB(90, 200, 90)
+local RED = Color3.fromRGB(210, 70, 80)
+local GOLD = Color3.fromRGB(255, 200, 70)
+local GREY = Color3.fromRGB(110, 110, 120)
+
+local MUTATIONS = { "None", "Gold", "Diamond", "Rainbow", "Cosmic" }
+
+-- Helpers ----------------------------------------------------------------------------
+
+local function decode(attr: string, fallback: any): any
+	local raw = player:GetAttribute(attr)
+	if type(raw) ~= "string" then
+		return fallback
+	end
+	local ok, result = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	return if ok and result ~= nil then result else fallback
+end
+
+local function setting(key: string): boolean
+	local s = decode("SettingsJson", {})
+	return s[key] ~= false
+end
+
+local function corner(parent: Instance, radius: number?)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 12)
+	c.Parent = parent
+end
+
+local function stroke(parent: Instance, color: Color3?, thickness: number?)
+	local s = Instance.new("UIStroke")
+	s.Color = color or Color3.new(0, 0, 0)
+	s.Thickness = thickness or 3
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+end
+
+local function label(parent: Instance, props: { [string]: any }): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Font = FONT
+	l.TextScaled = true
+	l.TextColor3 = Color3.new(1, 1, 1)
+	l.TextStrokeTransparency = 0
+	for k, v in props do
+		(l :: any)[k] = v
+	end
+	l.Parent = parent
+	return l
+end
+
+local function button(parent: Instance, text: string, color: Color3, props: { [string]: any }): TextButton
+	local b = Instance.new("TextButton")
+	b.Font = FONT
+	b.TextScaled = true
+	b.Text = text
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.TextStrokeTransparency = 0
+	b.BackgroundColor3 = color
+	b.AutoButtonColor = true
+	for k, v in props do
+		(b :: any)[k] = v
+	end
+	corner(b)
+	stroke(b)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 4)
+	pad.PaddingLeft = UDim.new(0, 6)
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.Parent = b
+	b.Parent = parent
+	return b
+end
+
+local function clear(frame: Instance)
+	for _, c in frame:GetChildren() do
+		if not c:IsA("UIListLayout") and not c:IsA("UIGridLayout") and not c:IsA("UIPadding") then
+			c:Destroy()
+		end
+	end
+end
+
+local function scroller(parent: Instance, props: { [string]: any }): ScrollingFrame
+	local s = Instance.new("ScrollingFrame")
+	s.BackgroundTransparency = 1
+	s.BorderSizePixel = 0
+	s.ScrollBarThickness = 8
+	s.CanvasSize = UDim2.new()
+	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	s.ScrollingDirection = Enum.ScrollingDirection.Y
+	for k, v in props do
+		(s :: any)[k] = v
+	end
+	s.Parent = parent
+	return s
+end
+
+local function list(parent: Instance, padding: number)
+	local l = Instance.new("UIListLayout")
+	l.Padding = UDim.new(0, padding)
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.Parent = parent
+	return l
+end
+
+local function row(parent: Instance, height: number, order: number): Frame
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(1, -12, 0, height)
+	f.BackgroundColor3 = DARK2
+	f.LayoutOrder = order
+	corner(f, 10)
+	f.Parent = parent
+	return f
+end
+
+local function rarityColor(rarity: string): Color3
+	return if rarity == "Secret" then Color3.new(1, 1, 1) else Config.Rarities[rarity].color
+end
+
+-- Screen + windows -------------------------------------------------------------------------
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FurnitureHeistMenus"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 5
+gui.Parent = playerGui
+
+local function toast(text: string, ok: boolean?)
+	-- Reuse the server's toast style by asking the HUD: simplest is our own small popup.
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 1)
+	f.Position = UDim2.new(0.5, 0, 1, -150)
+	f.Size = UDim2.fromOffset(420, 40)
+	f.BackgroundColor3 = DARK
+	f.BackgroundTransparency = 0.1
+	f.ZIndex = 20
+	corner(f, 10)
+	label(f, {
+		Size = UDim2.new(1, -16, 1, -8),
+		Position = UDim2.fromOffset(8, 4),
+		Text = text,
+		ZIndex = 21,
+		TextColor3 = if ok == false then Color3.fromRGB(255, 110, 110) else Color3.fromRGB(130, 255, 140),
+	})
+	f.Parent = gui
+	task.delay(2.2, function()
+		f:Destroy()
+	end)
+end
+
+local windows: { [string]: Frame } = {}
+local renderers: { [string]: () -> () } = {}
+local openName: string? = nil
+
+local function makeWindow(name: string, title: string, accent: Color3): Frame
+	local w = Instance.new("Frame")
+	w.Name = name
+	w.AnchorPoint = Vector2.new(0.5, 0.5)
+	w.Position = UDim2.fromScale(0.5, 0.52)
+	w.Size = UDim2.fromScale(0.92, 0.78)
+	w.BackgroundColor3 = DARK
+	w.Visible = false
+	w.Parent = gui
+	corner(w, 18)
+	stroke(w, accent, 4)
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(620, 440)
+	limit.Parent = w
+
+	label(w, {
+		Size = UDim2.new(1, -80, 0, 40),
+		Position = UDim2.fromOffset(16, 8),
+		Text = title,
+		TextColor3 = accent,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local close = button(w, "X", RED, {
+		Size = UDim2.fromOffset(44, 40),
+		Position = UDim2.new(1, -54, 0, 8),
+	})
+	close.Activated:Connect(function()
+		w.Visible = false
+		openName = nil
+	end)
+
+	local body = Instance.new("Frame")
+	body.Name = "Body"
+	body.BackgroundTransparency = 1
+	body.Position = UDim2.fromOffset(12, 56)
+	body.Size = UDim2.new(1, -24, 1, -66)
+	body.Parent = w
+
+	windows[name] = w
+	return w
+end
+
+local function openWindow(name: string)
+	for n, w in windows do
+		w.Visible = (n == name) and not (openName == name)
+	end
+	openName = if openName == name then nil else name
+	if openName and renderers[name] then
+		renderers[name]()
+	end
+end
+
+local function rerender(name: string)
+	if openName == name and renderers[name] then
+		renderers[name]()
+	end
+end
+
+-- Side buttons (added under the Home / Rebirth buttons) -----------------------------------------
+
+local hud = playerGui:WaitForChild("FurnitureHeistHUD", 20)
+local side = hud and hud:FindFirstChild("Side")
+if not side then
+	side = Instance.new("Frame")
+	side.BackgroundTransparency = 1
+	side.AnchorPoint = Vector2.new(0, 0.5)
+	side.Position = UDim2.new(0, 10, 0.5, 0)
+	side.Size = UDim2.fromOffset(120, 300)
+	side.Parent = gui
+	list(side, 8)
+end
+local function sideButton(text: string, color: Color3, order: number, name: string)
+	local b = button(side :: Instance, text, color, { Size = UDim2.fromOffset(120, 42), LayoutOrder = order })
+	b.Activated:Connect(function()
+		openWindow(name)
+	end)
+	return b
+end
+sideButton("🛒 Shop", Color3.fromRGB(80, 200, 120), 10, "Shop")
+sideButton("📖 Index", Color3.fromRGB(150, 110, 255), 11, "Index")
+sideButton("🤝 Trade", Color3.fromRGB(255, 120, 180), 12, "Trade")
+sideButton("⚙ Settings", Color3.fromRGB(120, 130, 150), 13, "Settings")
+
+local ShopRemote = Remotes:WaitForChild("Shop") :: RemoteFunction
+local TradeRemote = Remotes:WaitForChild("Trade") :: RemoteEvent
+
+-- Crate opening popup -----------------------------------------------------------------------------
+
+local function crateReveal(crateKey: string, itemId: string, mut: string)
+	local crate = Config.Crates[crateKey]
+	local pop = Instance.new("Frame")
+	pop.AnchorPoint = Vector2.new(0.5, 0.5)
+	pop.Position = UDim2.fromScale(0.5, 0.5)
+	pop.Size = UDim2.fromOffset(340, 190)
+	pop.BackgroundColor3 = DARK
+	pop.ZIndex = 30
+	pop.Parent = gui
+	corner(pop, 18)
+	stroke(pop, crate.color, 5)
+	label(pop, { Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 10), Text = "🎁 " .. crate.name, TextColor3 = crate.color, ZIndex = 31 })
+	local name = label(pop, { Size = UDim2.new(1, -20, 0, 50), Position = UDim2.fromOffset(10, 60), Text = "...", ZIndex = 31 })
+	local rar = label(pop, { Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 115), Text = "", ZIndex = 31 })
+	task.spawn(function()
+		-- Spin through random furniture, then reveal
+		for i = 1, 14 do
+			local id = Config.ItemOrder[math.random(1, #Config.ItemOrder)]
+			name.Text = Config.Items[id].name
+			name.TextColor3 = rarityColor(Config.Items[id].rarity)
+			task.wait(0.05 + i * 0.012)
+		end
+		local def = Config.Items[itemId]
+		name.Text = Config.itemLabel(itemId, mut)
+		name.TextColor3 = if mut ~= "None" then Config.Mutations[mut].color else rarityColor(def.rarity)
+		rar.Text = string.upper(def.rarity) .. "  •  " .. Config.money(Config.itemIncome(itemId, mut)) .. "/s"
+		rar.TextColor3 = rarityColor(def.rarity)
+		pop.Size = UDim2.fromOffset(300, 170)
+		TweenService:Create(pop, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(360, 200) }):Play()
+		task.wait(2.6)
+		pop:Destroy()
+	end)
+end
+
+-- Shop window ---------------------------------------------------------------------------------------
+
+local shopWindow = makeWindow("Shop", "🛒 SHOP", Color3.fromRGB(110, 230, 140))
+local shopTab = "Upgrades"
+do
+	local body = shopWindow:FindFirstChild("Body") :: Frame
+	local tabs = Instance.new("Frame")
+	tabs.BackgroundTransparency = 1
+	tabs.Size = UDim2.new(1, 0, 0, 38)
+	tabs.Parent = body
+	local tl = Instance.new("UIListLayout")
+	tl.FillDirection = Enum.FillDirection.Horizontal
+	tl.Padding = UDim.new(0, 8)
+	tl.Parent = tabs
+	local content = scroller(body, { Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 1, -46) })
+	list(content, 8)
+
+	local tabButtons = {}
+	for i, name in { "Upgrades", "Crates", "Passes" } do
+		local icon = ({ Upgrades = "⬆ ", Crates = "🎁 ", Passes = "💎 " })[name]
+		local b = button(tabs, icon .. name, DARK2, { Size = UDim2.new(0.32, -6, 1, 0), LayoutOrder = i })
+		tabButtons[name] = b
+		b.Activated:Connect(function()
+			shopTab = name
+			renderers.Shop()
+		end)
+	end
+
+	local busy = false
+	local function call(...)
+		if busy then
+			return false
+		end
+		busy = true
+		local ok, msg, a, b = ShopRemote:InvokeServer(...)
+		busy = false
+		return ok, msg, a, b
+	end
+
+	renderers.Shop = function()
+		for name, b in tabButtons do
+			b.BackgroundColor3 = if name == shopTab then Color3.fromRGB(80, 170, 110) else DARK2
+		end
+		clear(content)
+		local cash = player:GetAttribute("Cash") or 0
+
+		if shopTab == "Upgrades" then
+			local levels = decode("UpgradesJson", {})
+			for i, key in Config.UpgradeOrder do
+				local u = Config.Upgrades[key]
+				local level = levels[key] or 0
+				local r = row(content, 64, i)
+				label(r, { Size = UDim2.new(0.6, -10, 0, 32), Position = UDim2.fromOffset(10, 4), Text = u.icon .. " " .. u.name .. "  (" .. level .. "/" .. u.max .. ")", TextXAlignment = Enum.TextXAlignment.Left })
+				label(r, { Size = UDim2.new(0.6, -10, 0, 22), Position = UDim2.fromOffset(10, 36), Text = u.desc .. " per level", TextColor3 = Color3.fromRGB(200, 200, 220), TextXAlignment = Enum.TextXAlignment.Left })
+				local maxed = level >= u.max
+				local cost = if maxed then 0 else Config.upgradeCost(key, level)
+				local b = button(r, if maxed then "MAX" else Config.money(cost), if maxed then GREY elseif cash >= cost then GREEN else RED, {
+					Size = UDim2.new(0.38, -10, 0, 48),
+					Position = UDim2.new(0.62, 0, 0, 8),
+				})
+				b.Activated:Connect(function()
+					if maxed then
+						return
+					end
+					local ok, msg = call("upgrade", key)
+					if msg then
+						toast(msg, ok)
+					end
+					task.wait(0.1)
+					rerender("Shop")
+				end)
+			end
+
+		elseif shopTab == "Crates" then
+			local passes = decode("PassesJson", {})
+			local lucky = table.find(passes, "LuckyCrates") ~= nil
+			for i, key in Config.CrateOrder do
+				local c = Config.Crates[key]
+				local r = row(content, 84, i)
+				stroke(r, c.color, 2)
+				label(r, { Size = UDim2.new(0.6, -10, 0, 34), Position = UDim2.fromOffset(10, 4), Text = "🎁 " .. c.name, TextColor3 = c.color, TextXAlignment = Enum.TextXAlignment.Left })
+				local odds = {}
+				local total = 0
+				for _, w in c.weights do
+					total += w
+				end
+				for _, rarity in Config.RarityOrder do
+					if c.weights[rarity] then
+						table.insert(odds, rarity .. " " .. math.floor(c.weights[rarity] / total * 100 + 0.5) .. "%")
+					end
+				end
+				label(r, {
+					Size = UDim2.new(0.6, -10, 0, 40),
+					Position = UDim2.fromOffset(10, 40),
+					Text = table.concat(odds, " • ") .. (if lucky then "  🍀 LUCKY!" else ""),
+					TextColor3 = Color3.fromRGB(210, 210, 230),
+					TextWrapped = true,
+					TextXAlignment = Enum.TextXAlignment.Left,
+				})
+				local b = button(r, "Open " .. Config.money(c.price), if cash >= c.price then GREEN else RED, {
+					Size = UDim2.new(0.38, -10, 0, 56),
+					Position = UDim2.new(0.62, 0, 0, 14),
+				})
+				b.Activated:Connect(function()
+					local ok, msg, itemId, mut = call("crate", key)
+					if ok and itemId then
+						crateReveal(key, itemId, mut)
+					elseif msg then
+						toast(msg, false)
+					end
+					task.wait(0.1)
+					rerender("Shop")
+				end)
+			end
+
+		else -- Passes
+			local owned = decode("PassesJson", {})
+			for i, key in Config.GamePassOrder do
+				local p = Config.GamePasses[key]
+				local r = row(content, 64, i)
+				label(r, { Size = UDim2.new(0.6, -10, 0, 32), Position = UDim2.fromOffset(10, 4), Text = p.icon .. " " .. p.name, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left })
+				label(r, { Size = UDim2.new(0.6, -10, 0, 22), Position = UDim2.fromOffset(10, 36), Text = p.desc, TextColor3 = Color3.fromRGB(200, 200, 220), TextXAlignment = Enum.TextXAlignment.Left })
+				local has = table.find(owned, key) ~= nil
+				local text = if has then "Owned ✓" elseif p.id == 0 then "Coming soon" else "Buy (Robux)"
+				local b = button(r, text, if has then GREY elseif p.id == 0 then GREY else Color3.fromRGB(70, 170, 70), {
+					Size = UDim2.new(0.38, -10, 0, 48),
+					Position = UDim2.new(0.62, 0, 0, 8),
+				})
+				b.Activated:Connect(function()
+					if not has and p.id ~= 0 then
+						MarketplaceService:PromptGamePassPurchase(player, p.id)
+					end
+				end)
+			end
+		end
+	end
+	player:GetAttributeChangedSignal("UpgradesJson"):Connect(function()
+		rerender("Shop")
+	end)
+	player:GetAttributeChangedSignal("PassesJson"):Connect(function()
+		rerender("Shop")
+	end)
+end
+
+-- Index window -----------------------------------------------------------------------------------------
+
+local indexWindow = makeWindow("Index", "📖 INDEX", Color3.fromRGB(170, 130, 255))
+do
+	local body = indexWindow:FindFirstChild("Body") :: Frame
+	local header = label(body, {
+		Size = UDim2.new(1, 0, 0, 30),
+		Text = "",
+		TextColor3 = Color3.fromRGB(220, 210, 255),
+	})
+	local grid = scroller(body, { Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 1, -36) })
+	local layout = Instance.new("UIGridLayout")
+	layout.CellSize = UDim2.fromOffset(104, 92)
+	layout.CellPadding = UDim2.fromOffset(8, 8)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = grid
+
+	renderers.Index = function()
+		clear(grid)
+		local found = {}
+		for _, k in decode("IndexJson", {}) do
+			found[k] = true
+		end
+		local items = 0
+		local total = 0
+		for i, id in Config.ItemOrder do
+			local def = Config.Items[id]
+			local any = false
+			for _, m in MUTATIONS do
+				if found[id .. "|" .. m] then
+					any = true
+					total += 1
+				end
+			end
+			if any then
+				items += 1
+			end
+			local cell = Instance.new("Frame")
+			cell.BackgroundColor3 = if any then DARK2 else Color3.fromRGB(35, 35, 40)
+			cell.LayoutOrder = i
+			corner(cell, 10)
+			stroke(cell, if any then rarityColor(def.rarity) else GREY, 2)
+			cell.Parent = grid
+			label(cell, {
+				Size = UDim2.new(1, -8, 0, 36),
+				Position = UDim2.fromOffset(4, 4),
+				Text = if any then def.name else "???",
+				TextWrapped = true,
+				TextColor3 = if any then Color3.new(1, 1, 1) else GREY,
+			})
+			label(cell, {
+				Size = UDim2.new(1, -8, 0, 18),
+				Position = UDim2.fromOffset(4, 42),
+				Text = def.rarity,
+				TextColor3 = rarityColor(def.rarity),
+			})
+			-- One dot per mutation: lit up when you've owned that version
+			for j, m in MUTATIONS do
+				local dot = Instance.new("Frame")
+				dot.Size = UDim2.fromOffset(14, 14)
+				dot.Position = UDim2.new(0, 6 + (j - 1) * 19, 1, -22)
+				dot.BackgroundColor3 = if found[id .. "|" .. m] then (if m == "None" then Color3.fromRGB(230, 230, 230) else Config.Mutations[m].color) else Color3.fromRGB(60, 60, 70)
+				corner(dot, 7)
+				dot.Parent = cell
+			end
+		end
+		local bonus = if items == #Config.ItemOrder then "  ✅ +25% income!" else "  (find them all for +25% income)"
+		header.Text = ("Found %d / %d furniture • %d / %d versions"):format(items, #Config.ItemOrder, total, #Config.ItemOrder * #MUTATIONS) .. bonus
+	end
+	player:GetAttributeChangedSignal("IndexJson"):Connect(function()
+		rerender("Index")
+	end)
+end
+
+-- Trade window -----------------------------------------------------------------------------------------
+
+local tradeWindow = makeWindow("Trade", "🤝 TRADE", Color3.fromRGB(255, 130, 190))
+local tradeState: any = nil
+do
+	local body = tradeWindow:FindFirstChild("Body") :: Frame
+
+	local function itemButton(parent: Instance, item, order: number, selected: boolean, onClick: (() -> ())?)
+		local def = Config.Items[item.id]
+		local b = button(parent, Config.itemLabel(item.id, item.mut), if selected then Color3.fromRGB(70, 160, 90) else DARK2, {
+			Size = UDim2.new(1, -10, 0, 36),
+			LayoutOrder = order,
+			TextColor3 = if item.mut ~= "None" then Config.Mutations[item.mut].color else rarityColor(def.rarity),
+		})
+		if onClick then
+			b.Activated:Connect(onClick)
+		else
+			b.AutoButtonColor = false
+		end
+	end
+
+	renderers.Trade = function()
+		clear(body)
+		if not tradeState then
+			label(body, { Size = UDim2.new(1, 0, 0, 30), Text = "Pick a player to trade with:", TextColor3 = Color3.fromRGB(230, 220, 255) })
+			local s = scroller(body, { Position = UDim2.fromOffset(0, 38), Size = UDim2.new(1, 0, 1, -38) })
+			list(s, 6)
+			local n = 0
+			for _, p in Players:GetPlayers() do
+				if p ~= player then
+					n += 1
+					local r = row(s, 48, n)
+					label(r, { Size = UDim2.new(0.6, -10, 1, -12), Position = UDim2.fromOffset(10, 6), Text = p.DisplayName, TextXAlignment = Enum.TextXAlignment.Left })
+					local b = button(r, "Send request", Color3.fromRGB(230, 100, 160), { Size = UDim2.new(0.38, -10, 1, -10), Position = UDim2.new(0.62, 0, 0, 5) })
+					b.Activated:Connect(function()
+						TradeRemote:FireServer("request", p.UserId)
+					end)
+				end
+			end
+			if n == 0 then
+				label(s, { Size = UDim2.new(1, 0, 0, 30), Text = "Nobody else is here yet. Invite a friend!", TextColor3 = GREY })
+			end
+			return
+		end
+
+		local st = tradeState
+		label(body, {
+			Size = UDim2.new(1, 0, 0, 28),
+			Text = if st.countdown then ("Trading in %d..."):format(st.countdown) else "Trading with " .. st.partner .. " — tap your items to offer them",
+			TextColor3 = if st.countdown then GOLD else Color3.fromRGB(230, 220, 255),
+		})
+
+		-- Left: your room (tap to offer). Right: what they offer.
+		local left = scroller(body, { Position = UDim2.fromOffset(0, 58), Size = UDim2.new(0.5, -6, 1, -120) })
+		list(left, 4)
+		local right = scroller(body, { Position = UDim2.new(0.5, 6, 0, 58), Size = UDim2.new(0.5, -6, 1, -120) })
+		list(right, 4)
+		label(body, { Size = UDim2.new(0.5, -6, 0, 24), Position = UDim2.fromOffset(0, 32), Text = "Your room" .. (if st.myReady then " ✅" else ""), TextColor3 = Color3.fromRGB(150, 255, 170) })
+		label(body, { Size = UDim2.new(0.5, -6, 0, 24), Position = UDim2.new(0.5, 6, 0, 32), Text = st.partner .. " offers" .. (if st.theirReady then " ✅" else ""), TextColor3 = Color3.fromRGB(255, 180, 220) })
+
+		local offered = {}
+		for _, item in st.mine do
+			offered[item.slot] = true
+		end
+		for i, item in st.inventory do
+			itemButton(left, item, i, offered[item.slot] == true, function()
+				TradeRemote:FireServer("offer", item.slot)
+			end)
+		end
+		if #st.inventory == 0 then
+			label(left, { Size = UDim2.new(1, 0, 0, 30), Text = "(your room is empty)", TextColor3 = GREY })
+		end
+		for i, item in st.theirs do
+			itemButton(right, item, i, true, nil)
+		end
+		if #st.theirs == 0 then
+			label(right, { Size = UDim2.new(1, 0, 0, 30), Text = "(nothing yet)", TextColor3 = GREY })
+		end
+
+		local ready = button(body, if st.myReady then "Not ready" else "✅ Ready", if st.myReady then Color3.fromRGB(200, 150, 60) else GREEN, {
+			Size = UDim2.new(0.5, -6, 0, 50),
+			Position = UDim2.new(0, 0, 1, -54),
+		})
+		ready.Activated:Connect(function()
+			TradeRemote:FireServer("ready", not st.myReady)
+		end)
+		local cancel = button(body, "Cancel trade", RED, {
+			Size = UDim2.new(0.5, -6, 0, 50),
+			Position = UDim2.new(0.5, 6, 1, -54),
+		})
+		cancel.Activated:Connect(function()
+			TradeRemote:FireServer("cancel")
+		end)
+	end
+
+	-- Incoming request popup
+	local function showRequest(fromId: number, fromName: string)
+		local pop = Instance.new("Frame")
+		pop.AnchorPoint = Vector2.new(1, 0)
+		pop.Position = UDim2.new(1, -12, 0, 90)
+		pop.Size = UDim2.fromOffset(280, 120)
+		pop.BackgroundColor3 = DARK
+		pop.ZIndex = 25
+		pop.Parent = gui
+		corner(pop, 14)
+		stroke(pop, Color3.fromRGB(255, 130, 190), 3)
+		label(pop, { Size = UDim2.new(1, -16, 0, 50), Position = UDim2.fromOffset(8, 6), Text = "🤝 " .. fromName .. " wants to trade!", TextWrapped = true, ZIndex = 26 })
+		local yes = button(pop, "Accept", GREEN, { Size = UDim2.new(0.5, -12, 0, 44), Position = UDim2.new(0, 8, 1, -52), ZIndex = 26 })
+		local no = button(pop, "No", RED, { Size = UDim2.new(0.5, -12, 0, 44), Position = UDim2.new(0.5, 4, 1, -52), ZIndex = 26 })
+		yes.Activated:Connect(function()
+			TradeRemote:FireServer("respond", fromId, true)
+			pop:Destroy()
+		end)
+		no.Activated:Connect(function()
+			TradeRemote:FireServer("respond", fromId, false)
+			pop:Destroy()
+		end)
+		task.delay(20, function()
+			if pop.Parent then
+				pop:Destroy()
+			end
+		end)
+	end
+
+	TradeRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any)
+		if kind == "request" then
+			showRequest(a, b)
+		elseif kind == "state" then
+			tradeState = a
+			if openName ~= "Trade" then
+				openWindow("Trade")
+			else
+				rerender("Trade")
+			end
+		elseif kind == "closed" then
+			tradeState = nil
+			if a ~= "done" then
+				toast(tostring(a), false)
+			end
+			rerender("Trade")
+		end
+	end)
+	Players.PlayerAdded:Connect(function()
+		rerender("Trade")
+	end)
+	Players.PlayerRemoving:Connect(function()
+		task.defer(rerender, "Trade")
+	end)
+end
+
+-- Settings window + music ---------------------------------------------------------------------------
+
+local music = Instance.new("Sound")
+music.Name = "Music"
+music.Volume = 0.35
+music.Parent = SoundService
+local songIndex = 0
+
+local function playNextSong()
+	if #Config.MUSIC == 0 or not setting("music") then
+		music:Stop()
+		return
+	end
+	songIndex = songIndex % #Config.MUSIC + 1
+	local id = Config.MUSIC[songIndex]
+	music.SoundId = if type(id) == "number" then "rbxassetid://" .. id else tostring(id)
+	music:Play()
+end
+music.Ended:Connect(playNextSong)
+
+local function updateMusic()
+	if setting("music") then
+		if not music.IsPlaying then
+			playNextSong()
+		end
+	else
+		music:Stop()
+	end
+end
+
+-- Hide or show the floating name tags on furniture
+local function applyLabels()
+	local show = setting("labels")
+	for _, folderName in { "Plots", "Conveyor" } do
+		local f = workspace:FindFirstChild(folderName)
+		if f then
+			for _, d in f:GetDescendants() do
+				if d:IsA("BillboardGui") and d.Name == "Label" then
+					d.Enabled = show
+				end
+			end
+		end
+	end
+end
+workspace.DescendantAdded:Connect(function(d)
+	if d:IsA("BillboardGui") and d.Name == "Label" and not setting("labels") then
+		d.Enabled = false
+	end
+end)
+
+local settingsWindow = makeWindow("Settings", "⚙ SETTINGS", Color3.fromRGB(170, 180, 200))
+do
+	local body = settingsWindow:FindFirstChild("Body") :: Frame
+	local s = scroller(body, { Size = UDim2.fromScale(1, 1) })
+	list(s, 8)
+	local OPTIONS = {
+		{ key = "music", name = "🎵 Music" },
+		{ key = "sfx", name = "🔊 Sound effects" },
+		{ key = "effects", name = "✨ Effects (sparkles, shake)" },
+		{ key = "labels", name = "🏷 Furniture name tags" },
+	}
+	renderers.Settings = function()
+		clear(s)
+		for i, opt in OPTIONS do
+			local r = row(s, 52, i)
+			label(r, { Size = UDim2.new(0.62, -10, 1, -14), Position = UDim2.fromOffset(10, 7), Text = opt.name, TextXAlignment = Enum.TextXAlignment.Left })
+			local on = setting(opt.key)
+			local b = button(r, if on then "ON" else "OFF", if on then GREEN else RED, { Size = UDim2.new(0.36, -10, 1, -12), Position = UDim2.new(0.64, 0, 0, 6) })
+			b.Activated:Connect(function()
+				ShopRemote:InvokeServer("settings", opt.key, not on)
+			end)
+		end
+		if #Config.MUSIC == 0 then
+			label(s, { Size = UDim2.new(1, -12, 0, 26), LayoutOrder = 20, Text = "(No songs added yet — the owner can add them in Config.MUSIC)", TextColor3 = GREY })
+		end
+		local tut = button(s, if player:GetAttribute("TutorialDone") then "Tutorial finished ✓" else "Skip tutorial", DARK2, { Size = UDim2.new(1, -12, 0, 44), LayoutOrder = 30 })
+		tut.Activated:Connect(function()
+			ShopRemote:InvokeServer("skipTutorial")
+		end)
+	end
+	player:GetAttributeChangedSignal("SettingsJson"):Connect(function()
+		updateMusic()
+		applyLabels()
+		rerender("Settings")
+	end)
+	player:GetAttributeChangedSignal("TutorialDone"):Connect(function()
+		rerender("Settings")
+	end)
+end
+task.delay(3, function()
+	updateMusic()
+	applyLabels()
+end)
+
+-- Shop updates when cash changes (prices turn green when you can afford them)
+do
+	local last = 0
+	player:GetAttributeChangedSignal("Cash"):Connect(function()
+		if openName == "Shop" and os.clock() - last > 1 then
+			last = os.clock()
+			rerender("Shop")
+		end
+	end)
+end
+
+-- Tutorial --------------------------------------------------------------------------------------------
+
+do
+	local STEPS = {
+		"Step 1/3: Buy furniture from the conveyor! 🛋",
+		"Step 2/3: Walk over the green pad to collect your cash! 💵",
+		"Step 3/3: Step on the red pad to lock your base! 🔒",
+	}
+	local banner = Instance.new("Frame")
+	banner.AnchorPoint = Vector2.new(0.5, 1)
+	banner.Position = UDim2.new(0.5, 0, 1, -16)
+	banner.Size = UDim2.fromOffset(520, 52)
+	banner.BackgroundColor3 = Color3.fromRGB(60, 120, 230)
+	banner.Visible = false
+	banner.Parent = gui
+	corner(banner, 14)
+	stroke(banner, Color3.new(1, 1, 1), 3)
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(520, 52)
+	limit.Parent = banner
+	local text = label(banner, { Size = UDim2.new(1, -110, 1, -12), Position = UDim2.fromOffset(10, 6) })
+	local skip = button(banner, "Skip", Color3.fromRGB(90, 90, 110), { Size = UDim2.fromOffset(84, 40), Position = UDim2.new(1, -92, 0, 6) })
+	skip.Activated:Connect(function()
+		ShopRemote:InvokeServer("skipTutorial")
+	end)
+
+	-- Bouncing arrow + glowing line to the target
+	local marker = Instance.new("Part")
+	marker.Anchored = true
+	marker.CanCollide = false
+	marker.CanQuery = false
+	marker.CanTouch = false
+	marker.Transparency = 1
+	marker.Size = Vector3.new(1, 1, 1)
+	local markerAttach = Instance.new("Attachment")
+	markerAttach.Parent = marker
+	local arrow = Instance.new("BillboardGui")
+	arrow.Size = UDim2.fromOffset(70, 70)
+	arrow.AlwaysOnTop = true
+	arrow.Parent = marker
+	label(arrow, { Size = UDim2.fromScale(1, 1), Text = "⬇", TextColor3 = Color3.fromRGB(255, 230, 80) })
+	local beam = Instance.new("Beam")
+	beam.Attachment1 = markerAttach
+	beam.Color = ColorSequence.new(Color3.fromRGB(255, 230, 80))
+	beam.Width0 = 0.6
+	beam.Width1 = 0.6
+	beam.FaceCamera = true
+	beam.LightEmission = 1
+	beam.Transparency = NumberSequence.new(0.3)
+	beam.TextureSpeed = 2
+	beam.Parent = marker
+	local charAttach: Attachment? = nil
+
+	RunService.RenderStepped:Connect(function()
+		local step = player:GetAttribute("TutorialStep")
+		local target = player:GetAttribute("TutorialTarget")
+		if type(step) ~= "number" or not STEPS[step] then
+			banner.Visible = false
+			marker.Parent = nil
+			return
+		end
+		banner.Visible = true
+		text.Text = STEPS[step]
+		if typeof(target) == "Vector3" then
+			marker.Parent = workspace
+			marker.Position = target + Vector3.new(0, 3 + math.abs(math.sin(os.clock() * 4)) * 1.5, 0)
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and (not charAttach or charAttach.Parent ~= root) then
+				charAttach = Instance.new("Attachment")
+				charAttach.Parent = root
+			end
+			beam.Attachment0 = charAttach
+		else
+			marker.Parent = nil
+		end
+	end)
+end
+
+-- Admin fly -----------------------------------------------------------------------------------------------
+
+do
+	local controls = nil
+	pcall(function()
+		local module = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 5) :: ModuleScript) :: any
+		controls = module:GetControls()
+	end)
+	local velocity: BodyVelocity? = nil
+	local gyro: BodyGyro? = nil
+	local SPEED = 70
+
+	local function stopFly()
+		if velocity then
+			velocity:Destroy()
+			velocity = nil
+		end
+		if gyro then
+			gyro:Destroy()
+			gyro = nil
+		end
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.PlatformStand = false
+		end
+	end
+
+	RunService.RenderStepped:Connect(function()
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not player:GetAttribute("AdminFly") or not root or not hum then
+			if velocity then
+				stopFly()
+			end
+			return
+		end
+		if not velocity or velocity.Parent ~= root then
+			stopFly()
+			velocity = Instance.new("BodyVelocity")
+			velocity.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+			velocity.Velocity = Vector3.zero
+			velocity.Parent = root
+			gyro = Instance.new("BodyGyro")
+			gyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+			gyro.P = 3e4
+			gyro.Parent = root
+		end
+		hum.PlatformStand = true
+		local camera = workspace.CurrentCamera
+		local move = if controls then controls:GetMoveVector() else Vector3.zero
+		local dir = camera.CFrame:VectorToWorldSpace(move)
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) or hum.Jump then
+			dir += Vector3.new(0, 1, 0)
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+			dir -= Vector3.new(0, 1, 0)
+		end
+		;(velocity :: BodyVelocity).Velocity = if dir.Magnitude > 0.01 then dir.Unit * SPEED else Vector3.zero
+		local look = camera.CFrame.LookVector
+		;(gyro :: BodyGyro).CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(look.X, 0, look.Z))
+	end)
+end
+
+-- Announcements (/announce) ---------------------------------------------------------------------------
+
+task.spawn(function()
+	local remote = Remotes:WaitForChild("Announce", 30) :: RemoteEvent?
+	if not remote then
+		return
+	end
+	remote.OnClientEvent:Connect(function(text: string, from: string)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0)
+		f.Position = UDim2.new(0.5, 0, 0, 90)
+		f.Size = UDim2.new(0.8, 0, 0, 100)
+		f.BackgroundColor3 = Color3.fromRGB(200, 60, 90)
+		f.ZIndex = 40
+		f.Parent = gui
+		corner(f, 16)
+		stroke(f, Color3.new(1, 1, 1), 4)
+		local limit = Instance.new("UISizeConstraint")
+		limit.MaxSize = Vector2.new(700, 100)
+		limit.Parent = f
+		label(f, { Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 6), Text = "📢 " .. tostring(from) .. " says:", TextColor3 = Color3.fromRGB(255, 230, 120), ZIndex = 41 })
+		label(f, { Size = UDim2.new(1, -20, 0, 56), Position = UDim2.fromOffset(10, 36), Text = tostring(text), TextWrapped = true, ZIndex = 41 })
+		task.delay(7, function()
+			f:Destroy()
+		end)
+	end)
+end)
+]=])
+print("✅ Furniture Heist updated! Press Play to try it, then File > Publish to Roblox.")

@@ -158,18 +158,21 @@ local carryLabel = label(carryFrame, {
 
 -- Side buttons --------------------------------------------------------------------------------
 
+-- (The Panels script adds Shop / Index / Trade / Settings buttons to this list.)
 local side = Instance.new("Frame")
+side.Name = "Side"
 side.BackgroundTransparency = 1
 side.AnchorPoint = Vector2.new(0, 0.5)
 side.Position = UDim2.new(0, 10, 0.5, 0)
-side.Size = UDim2.fromOffset(130, 130)
+side.Size = UDim2.fromOffset(120, 320)
 side.Parent = gui
 local sideLayout = Instance.new("UIListLayout")
-sideLayout.Padding = UDim.new(0, 10)
+sideLayout.Padding = UDim.new(0, 8)
+sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
 sideLayout.Parent = side
 
-local homeButton = button(side, "🏠 Home", Color3.fromRGB(80, 160, 255), { Size = UDim2.fromOffset(130, 52) })
-local rebirthButton = button(side, "♻ Rebirth", Color3.fromRGB(255, 150, 50), { Size = UDim2.fromOffset(130, 52) })
+local homeButton = button(side, "🏠 Home", Color3.fromRGB(80, 160, 255), { Size = UDim2.fromOffset(120, 42), LayoutOrder = 1 })
+local rebirthButton = button(side, "♻ Rebirth", Color3.fromRGB(255, 150, 50), { Size = UDim2.fromOffset(120, 42), LayoutOrder = 2 })
 
 -- Toasts ---------------------------------------------------------------------------------------
 
@@ -266,7 +269,11 @@ local function refreshPanel()
 	local rebirths = player:GetAttribute("Rebirths") or 0
 	local cost = player:GetAttribute("RebirthCost") or Config.rebirthCost(rebirths)
 	local nextMult = Config.multiplier(rebirths + 1)
-	panelInfo.Text = ("Cost: %s\nIncome becomes x%s\nYour cash and furniture will reset!"):format(Config.money(cost), tostring(nextMult))
+	if rebirths >= Config.MAX_REBIRTHS then
+		panelInfo.Text = ("👑 MAX REBIRTH (%d/%d)!\nYou have every floor. Amazing!"):format(rebirths, Config.MAX_REBIRTHS)
+		return
+	end
+	panelInfo.Text = ("Rebirth %d/%d • Cost: %s\nIncome x%s + a NEW FLOOR (10 more slots)\nYour cash and furniture will reset!"):format(rebirths + 1, Config.MAX_REBIRTHS, Config.money(cost), tostring(nextMult))
 end
 
 rebirthButton.Activated:Connect(function()
@@ -486,9 +493,21 @@ local SOUNDS = {
 	bonk = { id = "rbxasset://sounds/swordslash.wav", speed = 1, volume = 0.8 },
 }
 
+local HttpService = game:GetService("HttpService")
+local function setting(key: string): boolean
+	local raw = player:GetAttribute("SettingsJson")
+	if type(raw) ~= "string" then
+		return true
+	end
+	local ok, s = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	return not (ok and type(s) == "table" and s[key] == false)
+end
+
 local function playSound(name: string)
 	local info = SOUNDS[name]
-	if not info then
+	if not info or not setting("sfx") then
 		return
 	end
 	local sound = Instance.new("Sound")
@@ -579,6 +598,14 @@ local function cameraShake()
 end
 
 Remotes:WaitForChild("Fx").OnClientEvent:Connect(function(kind: string, a: any, b: any)
+	if not setting("effects") then
+		if kind == "cash" or kind == "buy" or kind == "bonk" or kind == "rebirth" then
+			playSound(kind)
+		elseif kind == "alarm" then
+			playSound("alarm")
+		end
+		return
+	end
 	if kind == "cash" then
 		playSound("cash")
 		if typeof(a) == "number" and typeof(b) == "Vector3" then

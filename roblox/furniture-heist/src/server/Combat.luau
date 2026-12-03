@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Plots = require(script.Parent.Plots)
+local Data = require(script.Parent.Data)
 
 local Combat = {}
 
@@ -59,7 +60,7 @@ local function swing(tool: Tool)
 			local ohum = other.Character:FindFirstChildOfClass("Humanoid")
 			if oroot and ohum and ohum.Health > 0 then
 				local offset = oroot.Position - root.Position
-				if offset.Magnitude <= Config.BONK_RANGE and offset.Magnitude > 0
+				if offset.Magnitude <= Data.bonkRange(player) and offset.Magnitude > 0
 					and root.CFrame.LookVector:Dot(offset.Unit) > 0.2 then
 					knockback(oroot, offset)
 					fx(player, "bonk", oroot.Position, nil)

@@ -8,18 +8,34 @@ right now:
 | Trend | How Furniture Heist does it |
 | --- | --- |
 | Conveyor drops + base stealing | Furniture slides down a central conveyor. Buy it, display it in your room, and sneak into other rooms to steal theirs. |
-| Rarities & secrets | Common → Uncommon → Rare → Epic → Legendary → Mythic → **Secret** (Space Pod Bed, Infinity Couch). |
+| Rarities & secrets | Common → Uncommon → Rare → Epic → Legendary → Mythic → **Secret** (Space Pod Bed, Infinity Couch, Black Hole Beanbag, Rainbow Unicorn Bed). |
 | Mutations | Gold x2, Diamond x3, Rainbow x5 (animated), Cosmic x10. Mutations multiply both price and income. |
-| Weather / server events | Golden Hour, Disco Night, Meteor Shower, Luck Rush, Clearance Sale. Each one changes the lighting and boosts drops. |
+| Weather / server events | Golden Hour, Disco Night, Meteor Shower, Luck Rush, Money Rain, Double Income, Speed Frenzy, Secret Storm, Clearance Sale. Each one changes the lighting and boosts drops. |
 | Idle income | Every item makes cash each second. Step on the green pad behind it to collect. |
 | Defend your base | Lock pad (45s laser door) and a **Bonk Bat** that makes thieves drop what they're carrying. |
-| Rebirths | Reset for a permanent +50% income multiplier per rebirth. |
+| Rebirths & floors | Reset for +50% income per rebirth, and every rebirth adds a new floor (10 more slots) to your room. Max 25. |
+| Upgrades & crates | Cash shop with permanent upgrades and Basic / Golden / Cosmic lucky crates. Optional Robux Game Passes. |
+| Index | Collection book of every item + mutation. New discoveries pay cash; completing it gives +25% income. |
+| Trading | Request, offer items, both ready, 3-second countdown, validated swap. |
 | Leaderboards | All-time top 10 boards for Most Money, Most Rebirths and Most Time Played. |
 
-Everything, including the map, the 16 furniture models and the UI, is built
+Everything, including the map, the 26 furniture models and the UI, is built
 from parts in code. No uploaded assets are needed.
 
 ## Setup
+
+### Update an existing game (one line)
+
+Paste this into Studio's **View → Command Bar** and press Enter. It
+downloads `PasteIntoStudio.lua` from this branch and replaces only the
+script folders (anything built in Workspace is kept):
+
+```lua
+local H=game:GetService("HttpService") local was=H.HttpEnabled H.HttpEnabled=true local ok,src=pcall(H.GetAsync,H,"https://raw.githubusercontent.com/leonorvg/interior-design-/refs/heads/claude/festive-clarke-haskxv/roblox/furniture-heist/PasteIntoStudio.lua",true) H.HttpEnabled=was if ok then loadstring(src)() else warn("Download failed: "..tostring(src)) end
+```
+
+See `UpdateMyGame.txt` for step-by-step instructions, admin commands,
+Game Pass setup and music.
 
 ### Easiest: open the ready-made place file
 

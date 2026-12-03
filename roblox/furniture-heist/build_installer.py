@@ -28,11 +28,10 @@ def entries(path, parent_var):
         out.append(f'make("{cls}", "{name}", {parent_var}, {long_string(code)})')
     return "\n".join(out)
 
-lua = f'''-- Furniture Heist installer.
--- 1) In Roblox Studio open a new Baseplate place.
--- 2) View tab -> Command Bar.
--- 3) Paste this whole file into the Command Bar and press Enter.
--- 4) Press Play!
+lua = f'''-- Furniture Heist installer / updater.
+-- Replaces ONLY the game's scripts (Shared, Server and the client scripts).
+-- Anything you built yourself in Workspace is kept.
+-- Easiest: paste the one-line command from README.md into Studio's Command Bar.
 local function folder(name, parent)
 	local old = parent:FindFirstChild(name)
 	if old then old:Destroy() end
@@ -42,6 +41,8 @@ local function folder(name, parent)
 	return f
 end
 local function make(class, name, parent, source)
+	local old = parent:FindFirstChild(name)
+	if old and old:IsA("LuaSourceContainer") then old:Destroy() end
 	local s = Instance.new(class)
 	s.Name = name
 	s.Source = source
@@ -51,11 +52,14 @@ pcall(function() workspace.StreamingEnabled = false end)
 pcall(function() game:GetService("Lighting").Technology = Enum.Technology.Future end)
 local shared = folder("Shared", game:GetService("ReplicatedStorage"))
 local server = folder("Server", game:GetService("ServerScriptService"))
-local client = folder("Client", game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts"))
+local client = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+-- Older versions kept the client scripts in a "Client" folder; remove it so nothing runs twice.
+local oldClient = client:FindFirstChild("Client")
+if oldClient then oldClient:Destroy() end
 {entries("src/shared", "shared")}
 {entries("src/server", "server")}
 {entries("src/client", "client")}
-print("Furniture Heist installed! Press Play to try it.")
+print("✅ Furniture Heist updated! Press Play to try it, then File > Publish to Roblox.")
 '''
 out = os.path.join(ROOT, "PasteIntoStudio.lua")
 with open(out, "w", encoding="utf-8") as f:

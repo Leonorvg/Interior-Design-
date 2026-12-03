@@ -84,6 +84,7 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 		part.Color = pd.color
 		part.Material = pd.material
 		part.Transparency = pd.transparency or 0
+		part.Reflectance = pd.reflectance or 0
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
 		if pd.shape == "Ball" then
