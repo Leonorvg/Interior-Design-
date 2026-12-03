@@ -1034,6 +1034,30 @@ local function findItem(text: string?): string?
 	return nil
 end
 
+-- Exact name match only (no guessing from part of a word).
+local function exactItem(text: string): string?
+	local needle = string.lower((string.gsub(text, "[%s'_%-]", "")))
+	for _, id in Config.ItemOrder do
+		local name = string.lower((string.gsub(Config.Items[id].name, "[%s'_%-]", "")))
+		if string.lower(id) == needle or name == needle then
+			return id
+		end
+	end
+	return nil
+end
+
+-- Reads an item name that may have spaces ("disco dance floor") starting at
+-- args[start]. Returns the item and the index of the next unused word.
+local function itemFromArgs(args: { string }, start: number): (string?, number)
+	for j = #args, start, -1 do
+		local id = exactItem(table.concat(args, " ", start, j))
+		if id then
+			return id, j + 1
+		end
+	end
+	return findItem(args[start]), start + 1
+end
+
 local function findMutation(text: string?): string?
 	if not text then
 		return nil
@@ -1073,13 +1097,13 @@ local function run(caller: Player, message: string)
 	elseif command == "give" then
 		local kind = string.lower(args[1] or "")
 		if kind == "item" then
-			local itemId = findItem(args[2])
+			local itemId, nxt = itemFromArgs(args, 2)
 			if not itemId then
 				notify(caller, "Unknown item. Try e.g. /give item InfinityCouch", RED)
 				return
 			end
-			local mut = findMutation(args[3])
-			local target = findPlayer(caller, if mut then args[4] else args[3])
+			local mut = findMutation(args[nxt])
+			local target = findPlayer(caller, if mut then args[nxt + 1] else args[nxt])
 			if not target then
 				notify(caller, "Couldn't find that player.", RED)
 				return
@@ -1141,8 +1165,8 @@ local function run(caller: Player, message: string)
 		Events.trigger(if #args > 0 then table.concat(args, " ") else nil)
 
 	elseif command == "drop" then
-		local itemId = findItem(args[1])
-		Conveyor.spawn(itemId, findMutation(args[2]))
+		local itemId, nxt = itemFromArgs(args, 1)
+		Conveyor.spawn(itemId, findMutation(args[nxt]))
 		if args[1] and not itemId then
 			notify(caller, "Unknown item, dropped a random one instead.", RED)
 		end
@@ -1205,8 +1229,9 @@ local function run(caller: Player, message: string)
 		end
 		local itemId, mut = nil, nil
 		if what ~= "all" then
-			itemId = findItem(args[2])
-			mut = findMutation(args[3])
+			local nxt
+			itemId, nxt = itemFromArgs(args, 2)
+			mut = findMutation(args[nxt])
 			if not itemId then
 				notify(caller, "Unknown item. Try e.g. /take Name HotTub  or  /take Name all", RED)
 				return
