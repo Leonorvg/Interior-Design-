@@ -10,10 +10,6 @@ local Config = {}
 Config.GAME_NAME = "Furniture Heist"
 Config.DATASTORE_NAME = "FurnitureHeist_v1"
 
--- Who can use admin commands like /give 1m (the game's owner always can).
--- Add Roblox usernames in quotes, or user ID numbers, e.g. { "MyUsername", 12345678 }
-Config.ADMINS = {}
-
 -- Economy
 Config.START_CASH = 100
 Config.SLOTS_PER_PLOT = 10
@@ -452,7 +448,7 @@ return Items
 <Item class="ServerScriptService" referent="RBX16"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX15"><Properties><string name="Name">Server</string></Properties><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Admin</string><ProtectedString name="Source"><![CDATA[--[[
 	Admin chat commands. Only admins can use them:
 	  - the game's owner (or the owner of the group that owns it)
-	  - anyone listed in Config.ADMINS
+	  - anyone listed in ADMINS below
 	  - everyone while testing in Roblox Studio
 
 	Commands (type /cmds in chat to see them in-game):
@@ -465,7 +461,10 @@ return Items
 	  /drop InfinityCouch Cosmic    put an item on the conveyor
 	  /cmds                         show this list
 
-	"!" works instead of "/" too (e.g. !give 1m).
+	To add it to a game: put this ModuleScript (named Admin) in the same folder
+	as the Main script, and add these two lines at the bottom of Main:
+		local Admin = require(script.Parent.Admin)
+		Admin.init(notify)
 ]]
 
 local Players = game:GetService("Players")
@@ -480,6 +479,10 @@ local Events = require(script.Parent.Events)
 local Conveyor = require(script.Parent.Conveyor)
 
 local Admin = {}
+
+-- Extra admins: Roblox usernames in quotes, or user ID numbers.
+-- Example: local ADMINS = { "MyUsername", "MyFriend", 12345678 }
+local ADMINS = {}
 
 local RED = Color3.fromRGB(255, 90, 90)
 local GREEN = Color3.fromRGB(110, 255, 130)
@@ -502,7 +505,7 @@ local function isAdmin(player: Player): boolean
 	if RunService:IsStudio() then
 		return true
 	end
-	for _, entry in Config.ADMINS do
+	for _, entry in ADMINS do
 		if entry == player.UserId or (type(entry) == "string" and string.lower(entry) == string.lower(player.Name)) then
 			return true
 		end
@@ -698,17 +701,19 @@ function Admin.init(notifyFn)
 		end
 	end
 
-	local function hook(player: Player)
-		player.Chatted:Connect(function(message)
-			local first = string.sub(message, 1, 1)
-			if first == "!" or (first == "/" and not newChat) then
-				run(player, message)
-			end
-		end)
-	end
-	Players.PlayerAdded:Connect(hook)
-	for _, player in Players:GetPlayers() do
-		hook(player)
+	-- Old chat: read "/" commands from normal chat messages.
+	if not newChat then
+		local function hook(player: Player)
+			player.Chatted:Connect(function(message)
+				if string.sub(message, 1, 1) == "/" then
+					run(player, message)
+				end
+			end)
+		end
+		Players.PlayerAdded:Connect(hook)
+		for _, player in Players:GetPlayers() do
+			hook(player)
+		end
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		groupRankCache[player] = nil

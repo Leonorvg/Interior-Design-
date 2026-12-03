@@ -98,8 +98,8 @@ StarterPlayer
 ## Admin commands
 
 The game's owner can use these in chat, in the live game too (everyone can in
-Studio). To give other people admin, add their username to `Config.ADMINS` in
-`src/shared/Config.luau`.
+Studio). To give other people admin, add their username to the `ADMINS` list at the
+top of `src/server/Admin.luau`.
 
 | Command | Effect |
 | --- | --- |
@@ -111,7 +111,7 @@ Studio). To give other people admin, add their username to `Config.ADMINS` in
 | `/drop InfinityCouch Cosmic` | Put a specific item on the conveyor |
 | `/cmds` | List the commands in-game |
 
-`!` works instead of `/` too. Item names are the keys in
+Item names are the keys in
 `src/shared/Items.luau` or the display name (e.g. `/give item hot tub`).
 
 ## Tuning
