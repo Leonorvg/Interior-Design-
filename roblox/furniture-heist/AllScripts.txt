@@ -33,6 +33,8 @@ Config.DATASTORE_NAME = "FurnitureHeist_v1"
 -- Economy
 Config.START_CASH = 100
 Config.SLOTS_PER_PLOT = 10 -- slots on each floor of a room
+Config.START_SLOTS = 10 -- furniture spots you start with
+Config.SLOTS_PER_REBIRTH = 1 -- extra spots each rebirth (new floors are added when one fills up)
 Config.SELL_RATE = 0.5 -- sell for 50% of the item's value
 
 -- Bases
@@ -50,7 +52,7 @@ Config.BELT_SPEED = 7 -- studs / second
 Config.BELT_SPAWN_INTERVAL = 2.5 -- seconds between drops
 Config.WALK_TO_ROOM_SPEED = 9 -- studs / second a bought item walks to its room (others can snipe it)
 
--- Rebirth (each rebirth also adds a new floor with more slots to your room)
+-- Rebirth (each rebirth also unlocks one more furniture spot)
 Config.REBIRTH_BASE = 250000
 Config.REBIRTH_GROWTH = 4
 Config.REBIRTH_BONUS = 0.5 -- +50% income per rebirth
@@ -109,8 +111,9 @@ Config.INDEX_COMPLETE_BONUS = 0.25 -- +25% income when every item is found
 Config.MUSIC = {}
 
 -- Weather / admin-style global events
-Config.EVENT_MIN_GAP = 150
-Config.EVENT_MAX_GAP = 270
+Config.EVENT_MIN_GAP = 7200 -- 2 hours between events (admins can start one any time with /event)
+Config.EVENT_MAX_GAP = 7200
+Config.EVENT_ITEM_CHANCE = 0.12 -- chance each conveyor drop is the event's special item
 
 Config.RarityOrder = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
 Config.Rarities = {
@@ -136,6 +139,8 @@ Config.Mutations = {
 Config.Events = {
 	{
 		name = "Golden Hour",
+		item = "SunsetSofa",
+		decor = "gold",
 		description = "Gold mutations are 6x more likely!",
 		duration = 90,
 		color = Color3.fromRGB(255, 190, 60),
@@ -148,6 +153,8 @@ Config.Events = {
 	},
 	{
 		name = "Disco Night",
+		item = "DiscoDanceFloor",
+		decor = "disco",
 		description = "Rainbow mutations are 8x more likely!",
 		duration = 90,
 		color = Color3.fromRGB(255, 90, 220),
@@ -160,6 +167,8 @@ Config.Events = {
 	},
 	{
 		name = "Meteor Shower",
+		item = "MeteorRockLamp",
+		decor = "crystal",
 		description = "Cosmic mutations are 10x more likely!",
 		duration = 75,
 		color = Color3.fromRGB(150, 90, 255),
@@ -173,6 +182,8 @@ Config.Events = {
 	},
 	{
 		name = "Luck Rush",
+		item = "LuckyCloverChair",
+		decor = "clover",
 		description = "Rare+ furniture drops 3x more often!",
 		duration = 90,
 		color = Color3.fromRGB(90, 255, 140),
@@ -184,6 +195,8 @@ Config.Events = {
 	},
 	{
 		name = "Money Rain",
+		item = "MoneyVault",
+		decor = "money",
 		description = "Cash is falling from the sky! Grab it!",
 		duration = 60,
 		color = Color3.fromRGB(110, 255, 130),
@@ -195,6 +208,8 @@ Config.Events = {
 	},
 	{
 		name = "Double Income",
+		item = "TwinATM",
+		decor = "2x",
 		description = "All furniture earns 2x cash!",
 		duration = 90,
 		color = Color3.fromRGB(255, 230, 90),
@@ -205,6 +220,8 @@ Config.Events = {
 	},
 	{
 		name = "Speed Frenzy",
+		item = "RocketChair",
+		decor = "speed",
 		description = "Everyone runs super fast!",
 		duration = 60,
 		color = Color3.fromRGB(90, 220, 255),
@@ -215,6 +232,8 @@ Config.Events = {
 	},
 	{
 		name = "Secret Storm",
+		item = "StormCloudBed",
+		decor = "storm",
 		description = "Mythic and Secret drops are 5x more likely!",
 		duration = 60,
 		color = Color3.fromRGB(40, 40, 40),
@@ -228,10 +247,50 @@ Config.Events = {
 	},
 	{
 		name = "Clearance Sale",
+		item = "BargainBin",
+		decor = "sale",
 		description = "Everything on the conveyor is 40% off!",
 		duration = 60,
 		color = Color3.fromRGB(255, 90, 90),
 		mods = { priceMult = 0.6, spawnMult = 0.7 },
+		lighting = {},
+	},
+	{
+		name = "Rainbow Party",
+		item = "RainbowSlide",
+		decor = "rainbow",
+		description = "Rainbow mutations are 6x more likely!",
+		duration = 90,
+		color = Color3.fromRGB(255, 120, 220),
+		mods = { mutBoost = { Rainbow = 6 } },
+		lighting = {
+			Ambient = Color3.fromRGB(150, 100, 160),
+		},
+		effect = "disco",
+	},
+	{
+		name = "Diamond Dust",
+		item = "IceThrone",
+		decor = "ice",
+		description = "Diamond mutations are 6x more likely!",
+		duration = 90,
+		color = Color3.fromRGB(150, 230, 255),
+		mods = { mutBoost = { Diamond = 6 } },
+		lighting = {
+			ClockTime = 9,
+			Ambient = Color3.fromRGB(120, 160, 200),
+			OutdoorAmbient = Color3.fromRGB(170, 210, 240),
+		},
+		effect = "snow",
+	},
+	{
+		name = "Fast Belt",
+		item = "ConveyorCouch",
+		decor = "speed",
+		description = "The conveyor drops furniture 3x faster!",
+		duration = 60,
+		color = Color3.fromRGB(255, 170, 40),
+		mods = { spawnMult = 0.33 },
 		lighting = {},
 	},
 }
@@ -245,7 +304,20 @@ for _, rarity in Config.RarityOrder do
 	Config.ItemsByRarity[rarity] = {}
 end
 for _, id in Items.order do
-	table.insert(Config.ItemsByRarity[Items.defs[id].rarity], id)
+	-- Event items never drop normally (or from crates)
+	if not Items.defs[id].event then
+		table.insert(Config.ItemsByRarity[Items.defs[id].rarity], id)
+	end
+end
+
+-- Furniture spots you have after this many rebirths
+function Config.slotCount(rebirths: number): number
+	return Config.START_SLOTS + Config.SLOTS_PER_REBIRTH * math.max(0, rebirths)
+end
+
+-- How many floors above the ground floor those spots need
+function Config.extraFloors(rebirths: number): number
+	return math.max(0, math.ceil(Config.slotCount(rebirths) / Config.SLOTS_PER_PLOT) - 1)
 end
 
 function Config.rarityIndex(rarity: string): number
@@ -356,6 +428,10 @@ Items.order = {
 	"Chandelier", "HotTub", "WaterfallWall",
 	"GoldenToilet", "RoyalThrone", "DragonEggLamp",
 	"SpacePodBed", "InfinityCouch", "BlackHoleBeanbag", "UnicornBed",
+	-- Event items: only drop on the conveyor during their event
+	"BargainBin", "ConveyorCouch", "SunsetSofa", "LuckyCloverChair", "DiscoDanceFloor",
+	"RocketChair", "TwinATM", "MeteorRockLamp", "IceThrone", "MoneyVault",
+	"RainbowSlide", "StormCloudBed",
 }
 
 Items.defs = {
@@ -671,6 +747,136 @@ Items.defs = {
 			P(V(0.6, 2.6, 0.6), V(0, 6.6, 3.3), C(255, 215, 90), M.Neon, { rot = V(-15, 0, 0) }),
 		},
 	},
+	-- EVENT ITEMS (event = the event they drop in) ------------------------------
+	BargainBin = {
+		name = "Bargain Bin", rarity = "Epic", event = "Clearance Sale", price = 30000, income = 400,
+		parts = {
+			P(V(4, 3, 4), V(0, 1.5, 0), C(200, 40, 40), M.Metal),
+			P(V(3.6, 0.6, 3.6), V(0, 3.1, 0), C(255, 220, 60), M.SmoothPlastic),
+			P(V(1, 1, 1), V(-0.8, 3.6, 0.5), C(90, 160, 255), M.SmoothPlastic, BALL),
+			P(V(1.2, 0.8, 0.8), V(0.9, 3.6, -0.4), C(120, 220, 120)),
+			P(V(3, 1.4, 0.2), V(0, 1.8, -2.05), C(255, 255, 255), M.Neon),
+		},
+	},
+	ConveyorCouch = {
+		name = "Conveyor Couch", rarity = "Epic", event = "Fast Belt", price = 40000, income = 500,
+		parts = {
+			P(V(6, 0.8, 3), V(0, 0.4, 0), C(45, 45, 58), M.DiamondPlate),
+			P(V(5.6, 1.2, 2.6), V(0, 1.4, 0), C(255, 170, 40), M.Fabric),
+			P(V(5.6, 2.4, 0.8), V(0, 2.8, 1), C(255, 170, 40), M.Fabric),
+			P(V(0.4, 0.4, 3.1), V(-3, 0.6, 0), C(255, 80, 200), M.Neon),
+			P(V(0.4, 0.4, 3.1), V(3, 0.6, 0), C(80, 220, 255), M.Neon),
+		},
+	},
+	SunsetSofa = {
+		name = "Sunset Sofa", rarity = "Legendary", event = "Golden Hour", price = 180000, income = 1900,
+		parts = {
+			P(V(6, 1.4, 3), V(0, 1, 0), C(255, 150, 60), M.Fabric),
+			P(V(6, 2.6, 0.8), V(0, 2.6, 1.1), C(255, 110, 70), M.Fabric),
+			P(V(0.8, 2, 3), V(-3, 1.6, 0), C(255, 190, 70), M.Fabric),
+			P(V(0.8, 2, 3), V(3, 1.6, 0), C(255, 190, 70), M.Fabric),
+			P(V(0.3, 2.4, 2.4), V(0, 4.6, 1.3), C(255, 220, 90), M.Neon, { shape = "Cylinder", rot = V(0, 90, 0) }),
+		},
+	},
+	LuckyCloverChair = {
+		name = "Lucky Clover Chair", rarity = "Legendary", event = "Luck Rush", price = 160000, income = 1700,
+		parts = {
+			P(V(0.6, 2, 0.6), V(0, 1, 0), C(60, 140, 60), M.Wood),
+			P(V(3.4, 0.6, 3.4), V(0, 2.3, 0), C(80, 200, 90), M.Grass),
+			P(V(2, 2, 0.6), V(-0.9, 3.8, 1.3), C(90, 220, 100), M.Grass, BALL),
+			P(V(2, 2, 0.6), V(0.9, 3.8, 1.3), C(90, 220, 100), M.Grass, BALL),
+			P(V(2, 2, 0.6), V(-0.9, 5.4, 1.3), C(90, 220, 100), M.Grass, BALL),
+			P(V(2, 2, 0.6), V(0.9, 5.4, 1.3), C(90, 220, 100), M.Grass, BALL),
+			P(V(0.6, 0.6, 0.6), V(0, 4.6, 0.9), C(255, 230, 90), M.Neon, BALL),
+		},
+	},
+	DiscoDanceFloor = {
+		name = "Disco Dance Floor", rarity = "Legendary", event = "Disco Night", price = 200000, income = 2100,
+		parts = {
+			P(V(2.8, 0.4, 2.8), V(-1.5, 0.2, -1.5), C(255, 80, 200), M.Neon),
+			P(V(2.8, 0.4, 2.8), V(1.5, 0.2, -1.5), C(80, 220, 255), M.Neon),
+			P(V(2.8, 0.4, 2.8), V(-1.5, 0.2, 1.5), C(255, 230, 80), M.Neon),
+			P(V(2.8, 0.4, 2.8), V(1.5, 0.2, 1.5), C(120, 255, 120), M.Neon),
+			P(V(0.3, 5, 0.3), V(0, 2.9, 0), C(200, 200, 210), M.Metal),
+			P(V(1.8, 1.8, 1.8), V(0, 5.6, 0), C(230, 230, 240), M.Foil, BALL),
+		},
+	},
+	RocketChair = {
+		name = "Rocket Chair", rarity = "Legendary", event = "Speed Frenzy", price = 210000, income = 2200,
+		parts = {
+			P(V(5, 2.6, 2.6), V(0, 3, 0), C(235, 235, 245), M.Metal, { shape = "Cylinder", rot = V(0, 0, 90) }),
+			P(V(2, 2, 2), V(0, 5.8, 0), C(220, 50, 60), M.SmoothPlastic, BALL),
+			P(V(2.2, 0.5, 1.6), V(0, 2.6, -1.5), C(60, 60, 80)),
+			P(V(0.4, 2, 1.6), V(-1.6, 1.2, 0), C(220, 50, 60)),
+			P(V(0.4, 2, 1.6), V(1.6, 1.2, 0), C(220, 50, 60)),
+			P(V(1.6, 0.6, 1.6), V(0, 0.3, 0), C(255, 150, 40), M.Neon),
+		},
+	},
+	TwinATM = {
+		name = "Twin ATM", rarity = "Legendary", event = "Double Income", price = 250000, income = 2600,
+		parts = {
+			P(V(2.4, 5, 2), V(-1.4, 2.5, 0), C(60, 70, 90), M.Metal),
+			P(V(2.4, 5, 2), V(1.4, 2.5, 0), C(60, 70, 90), M.Metal),
+			P(V(1.8, 1.2, 0.2), V(-1.4, 3.6, -1.05), C(90, 220, 255), M.Neon),
+			P(V(1.8, 1.2, 0.2), V(1.4, 3.6, -1.05), C(90, 220, 255), M.Neon),
+			P(V(1.4, 0.3, 0.2), V(-1.4, 2.3, -1.05), C(120, 255, 140), M.Neon),
+			P(V(1.4, 0.3, 0.2), V(1.4, 2.3, -1.05), C(120, 255, 140), M.Neon),
+			P(V(5.4, 0.6, 2.2), V(0, 5.3, 0), C(255, 210, 60), M.Neon),
+		},
+	},
+	MeteorRockLamp = {
+		name = "Meteor Rock Lamp", rarity = "Mythic", event = "Meteor Shower", price = 900000, income = 7000,
+		parts = {
+			P(V(3.6, 0.8, 3.6), V(0, 0.4, 0), C(40, 35, 50), M.Slate),
+			P(V(3.2, 3.2, 3.2), V(0, 2.6, 0), C(80, 60, 100), M.Slate, BALL),
+			P(V(1.2, 1.2, 1.2), V(-1, 3.6, -1), C(170, 90, 255), M.Neon, BALL),
+			P(V(0.9, 0.9, 0.9), V(1.1, 2.4, -1.2), C(120, 200, 255), M.Neon, BALL),
+			P(V(1, 1, 1), V(0.6, 4.1, 0.6), C(255, 120, 60), M.Neon, BALL),
+		},
+	},
+	IceThrone = {
+		name = "Ice Throne", rarity = "Mythic", event = "Diamond Dust", price = 1100000, income = 8500,
+		parts = {
+			P(V(4, 1.6, 3.6), V(0, 0.8, 0), C(170, 230, 255), M.Ice),
+			P(V(3.4, 0.8, 3), V(0, 2, 0), C(200, 245, 255), M.Glass, { transparency = 0.2 }),
+			P(V(4, 6, 0.8), V(0, 4.4, 1.4), C(170, 230, 255), M.Ice),
+			P(V(0.8, 2.2, 0.8), V(-1.6, 8.3, 1.4), C(150, 230, 255), M.Neon, { rot = V(0, 45, 0) }),
+			P(V(0.8, 2.6, 0.8), V(0, 8.5, 1.4), C(150, 230, 255), M.Neon, { rot = V(0, 45, 0) }),
+			P(V(0.8, 2.2, 0.8), V(1.6, 8.3, 1.4), C(150, 230, 255), M.Neon, { rot = V(0, 45, 0) }),
+		},
+	},
+	MoneyVault = {
+		name = "Money Vault", rarity = "Mythic", event = "Money Rain", price = 1200000, income = 9500,
+		parts = {
+			P(V(5, 5, 4), V(0, 2.5, 0.3), C(110, 115, 125), M.DiamondPlate),
+			P(V(0.4, 3.4, 3.4), V(0, 2.7, -1.9), C(150, 155, 165), M.Metal, { shape = "Cylinder", rot = V(0, 90, 0) }),
+			P(V(0.4, 2.4, 0.3), V(0, 2.7, -2.15), C(255, 210, 60), M.Foil),
+			P(V(2.4, 0.4, 0.3), V(0, 2.7, -2.15), C(255, 210, 60), M.Foil),
+			P(V(2.4, 0.6, 1.2), V(-1.2, 5.3, 0), C(90, 220, 110), M.Neon),
+			P(V(2.4, 0.6, 1.2), V(1, 5.9, 0.4), C(90, 220, 110), M.Neon),
+		},
+	},
+	RainbowSlide = {
+		name = "Rainbow Slide", rarity = "Mythic", event = "Rainbow Party", price = 1400000, income = 11000,
+		parts = {
+			P(V(2, 6, 2), V(0, 3, 2), C(255, 255, 255), M.Foil),
+			P(V(1.6, 0.3, 6.5), V(0, 3.2, -0.6), C(255, 80, 80), M.Neon, { rot = V(-42, 0, 0) }),
+			P(V(0.3, 0.6, 6.5), V(-0.9, 3.4, -0.6), C(255, 210, 60), M.Neon, { rot = V(-42, 0, 0) }),
+			P(V(0.3, 0.6, 6.5), V(0.9, 3.4, -0.6), C(80, 160, 255), M.Neon, { rot = V(-42, 0, 0) }),
+			P(V(2.4, 0.4, 2.4), V(0, 6.2, 2), C(120, 255, 120), M.Neon),
+		},
+	},
+	StormCloudBed = {
+		name = "Storm Cloud Bed", rarity = "Mythic", event = "Secret Storm", price = 2000000, income = 15000,
+		parts = {
+			P(V(3, 3, 3), V(-1.6, 2.2, 0), C(90, 90, 110), M.SmoothPlastic, BALL),
+			P(V(3.6, 3.6, 3.6), V(0.4, 2.6, 0.4), C(110, 110, 130), M.SmoothPlastic, BALL),
+			P(V(3, 3, 3), V(2, 2.1, -0.5), C(90, 90, 110), M.SmoothPlastic, BALL),
+			P(V(5.6, 0.6, 3.6), V(0.2, 3.2, -0.2), C(220, 220, 240), M.Fabric),
+			P(V(0.4, 2.6, 0.2), V(-0.6, 1, -1.8), C(255, 240, 90), M.Neon, { rot = V(0, 0, 25) }),
+			P(V(0.4, 2, 0.2), V(1.4, 1, -1.8), C(255, 240, 90), M.Neon, { rot = V(0, 0, -25) }),
+		},
+	},
 }
 
 return Items
@@ -896,8 +1102,10 @@ rebirthRemote.OnServerInvoke = function(player: Player)
 	fx(player, "rebirth", nil, nil)
 
 	local mult = Config.multiplier(data.rebirths)
-	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income and got Floor " .. (data.rebirths + 1) .. "!", GOLD)
-	return true, "Rebirthed! Income x" .. mult .. " and a new floor — use the blue UP pad in your room!"
+	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income with " .. Data.slots(player) .. " furniture spots!", GOLD)
+	local extra = if Data.floors(player) > Config.extraFloors(data.rebirths - 1)
+		then " A new floor opened — use the blue UP pad!" else ""
+	return true, "Rebirthed! Income x" .. mult .. " and +1 furniture spot." .. extra
 
 end
 
@@ -1645,6 +1853,8 @@ NAME:    Admin
 --   /speed 50 [name]              set walk speed (/speed off to reset)
 --   /tp Bob  /bring Bob           teleport to Bob / bring Bob to you
 --   /announce Hello everyone!     big message on everyone's screen
+--   /take Bob all                 remove all of Bob's furniture
+--   /take Bob HotTub [Mutation]   remove Bob's Hot Tubs
 --   /kick Bob [reason]            kick a player
 --   /reset Bob                    wipe Bob's progress (careful!)
 --   /cmds                         show this list
@@ -1689,6 +1899,7 @@ local HELP = {
 	"/speed 50 [Name]  — walk speed (/speed off)",
 	"/tp Name  /bring Name  — teleport",
 	"/announce text  — big message for everyone",
+	"/take Name all  /take Name ItemName  — remove someone's furniture",
 	"/kick Name [reason]  /reset Name  — kick / wipe progress",
 }
 
@@ -1936,6 +2147,29 @@ local function run(caller: Player, message: string)
 			announceRemote:FireAllClients(text, caller.DisplayName)
 		end
 
+	elseif command == "take" then
+		-- /take Name all   or   /take Name ItemName [Mutation]
+		local target = if args[1] then findPlayer(caller, args[1]) else nil
+		local what = string.lower(args[2] or "")
+		if not target or what == "" then
+			notify(caller, "Try: /take Name all  or  /take Name HotTub", RED)
+			return
+		end
+		local itemId, mut = nil, nil
+		if what ~= "all" then
+			itemId = findItem(args[2])
+			mut = findMutation(args[3])
+			if not itemId then
+				notify(caller, "Unknown item. Try e.g. /take Name HotTub  or  /take Name all", RED)
+				return
+			end
+		end
+		local n = Plots.takeItems(target, itemId, mut)
+		notify(caller, ("Took %d furniture from %s"):format(n, target.DisplayName), GREEN)
+		if n > 0 then
+			notify(target, "An admin removed " .. n .. " furniture from your room.", RED)
+		end
+
 	elseif command == "kick" then
 		local target = findPlayer(caller, args[1])
 		if not target or not args[1] then
@@ -1953,12 +2187,12 @@ local function run(caller: Player, message: string)
 			notify(caller, "Type the name: /reset PlayerName  (wipes ALL their progress)", RED)
 			return
 		end
-		Plots.clearItems(target)
-		Plots.resetFloors(target)
 		data.cash = Config.START_CASH
 		data.rebirths = 0
 		data.upgrades = {}
 		data.index = {}
+		Plots.clearItems(target)
+		Plots.resetFloors(target)
 		Data.refreshFull(target)
 		Plots.teleportHome(target)
 		notify(caller, "Reset " .. target.DisplayName .. "'s progress.", GREEN)
@@ -1988,7 +2222,7 @@ function Admin.init(notifyFn)
 			holder.Name = "TextChatCommands"
 			holder.Parent = TextChatService
 		end
-		for _, name in { "give", "event", "drop", "cmds", "fly", "speed", "tp", "bring", "announce", "kick", "reset" } do
+		for _, name in { "give", "event", "drop", "cmds", "fly", "speed", "tp", "bring", "announce", "kick", "reset", "take" } do
 			local command = Instance.new("TextChatCommand")
 			command.Name = "Admin_" .. name
 			command.PrimaryAlias = "/" .. name
@@ -2459,12 +2693,17 @@ end
 
 -- Slots -----------------------------------------------------------------------
 
+-- Spots this player has unlocked (10 + 1 per rebirth).
+local function unlockedCount(ps): number
+	return math.min(Data.slots(ps.player), #ps.plot.slots)
+end
+
 function Plots.freeSlot(player: Player): number?
 	local ps = owners[player]
 	if not ps then
 		return nil
 	end
-	for i = 1, #ps.plot.slots do
+	for i = 1, unlockedCount(ps) do
 		if ps.slots[i] == nil then
 			return i
 		end
@@ -2478,7 +2717,7 @@ function Plots.freeSlotCount(player: Player): number
 		return 0
 	end
 	local n = 0
-	for i = 1, #ps.plot.slots do
+	for i = 1, unlockedCount(ps) do
 		if ps.slots[i] == nil then
 			n += 1
 		end
@@ -2632,7 +2871,7 @@ function Plots.claim(player: Player, savedItems: { any })
 		if type(entry) == "table" and Config.Items[entry.id] then
 			local mut = if Config.Mutations[entry.mut] then entry.mut else "None"
 			local index = tonumber(entry.slot)
-			if not index or index < 1 or index > #ps.plot.slots or ps.slots[index] then
+			if not index or index < 1 or index > unlockedCount(ps) or ps.slots[index] then
 				index = Plots.freeSlot(player)
 			end
 			if index then
@@ -2706,6 +2945,31 @@ function Plots.setFloors(player: Player, count: number)
 		end
 	end
 	player:SetAttribute("Floors", #plot.floors + 1)
+
+	-- Locked spots are grey and say which rebirth unlocks them
+	local unlocked = unlockedCount(ps)
+	for i, parts in plot.slots do
+		local locked = i > unlocked
+		parts.pad.Color = if locked then Color3.fromRGB(120, 120, 130) else Color3.fromRGB(250, 245, 235)
+		parts.pad.Material = if locked then Enum.Material.SmoothPlastic else Enum.Material.Marble
+		parts.collect.Transparency = if locked then 0.85 else 0.15
+		if locked then
+			local need = math.ceil((i - Config.START_SLOTS) / Config.SLOTS_PER_REBIRTH)
+			parts.label.Text = "🔒 Rebirth " .. need
+		elseif not ps.slots[i] then
+			parts.label.Text = ""
+		end
+	end
+end
+
+-- Puts every spot back to normal (when the owner leaves).
+local function resetSlotLooks(plot)
+	for _, parts in plot.slots do
+		parts.pad.Color = Color3.fromRGB(250, 245, 235)
+		parts.pad.Material = Enum.Material.Marble
+		parts.collect.Transparency = 0.15
+		parts.label.Text = ""
+	end
 end
 
 -- Admin /reset: remove every upper floor.
@@ -2713,9 +2977,10 @@ function Plots.resetFloors(player: Player)
 	local ps = owners[player]
 	if ps then
 		World.clearFloors(ps.plot)
-		player:SetAttribute("Floors", 1)
+		Plots.setFloors(player, 0)
 	end
 end
+
 
 -- Tutorial ------------------------------------------------------------------------------
 
@@ -2812,6 +3077,7 @@ function Plots.release(player: Player)
 	Plots.clearItems(player)
 	local plot = ps.plot
 	World.clearFloors(plot)
+	resetSlotLooks(plot)
 	plot.owner = nil
 	plot.signLabel.Text = "Empty Room"
 	plot.model:SetAttribute("Locked", false)
@@ -3099,6 +3365,24 @@ function Plots.init(plots, notifyFn, fxFn)
 	end)
 end
 
+-- Admin /take: remove furniture from someone's room. itemId nil = everything.
+function Plots.takeItems(player: Player, itemId: string?, mut: string?): number
+	local ps = owners[player]
+	if not ps then
+		return 0
+	end
+	cancelHeistsAgainst(ps)
+	local n = 0
+	for i = 1, #ps.plot.slots do
+		local slot = ps.slots[i]
+		if slot and (itemId == nil or slot.itemId == itemId) and (mut == nil or slot.mut == mut) then
+			clearSlot(ps, i)
+			n += 1
+		end
+	end
+	return n
+end
+
 return Plots
 ----- END (copy above this line) -----
 
@@ -3292,6 +3576,10 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 		id, mut = itemId, mutation or "None"
 	else
 		id, mut = Conveyor.roll(mods)
+		-- During an event, sometimes drop its special item instead
+		if mods.eventItem and Config.Items[mods.eventItem] and math.random() < Config.EVENT_ITEM_CHANCE then
+			id = mods.eventItem
+		end
 	end
 	if not Config.Mutations[mut] then
 		mut = "None"
@@ -3339,7 +3627,9 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 	table.insert(items, entry)
 
 	local rarityIndex = Config.rarityIndex(def.rarity)
-	if rarityIndex >= 6 or mut == "Rainbow" or mut == "Cosmic" then
+	if def.event then
+		notify(nil, "⭐ EVENT ITEM: " .. Config.itemLabel(id, mut) .. " is on the conveyor!", Config.Rarities[def.rarity].color)
+	elseif rarityIndex >= 6 or mut == "Rainbow" or mut == "Cosmic" then
 		notify(nil, "‼ A " .. string.upper(def.rarity) .. " " .. Config.itemLabel(id, mut) .. " is on the conveyor!", Config.Rarities[def.rarity].color)
 	end
 end
@@ -3463,6 +3753,7 @@ function Events.mods()
 			incomeMult = m.incomeMult or 1,
 			speedBonus = m.speedBonus or 0,
 			secretLuck = m.secretLuck or 1,
+			eventItem = current.item,
 		}
 	end
 	return DEFAULT_MODS
@@ -3555,6 +3846,229 @@ local function spawnCash()
 	Debris:AddItem(bill, 14)
 end
 
+-- Diamond Dust: little ice flakes drift down
+local function spawnSnow()
+	for _ = 1, 4 do
+		local flake = Instance.new("Part")
+		flake.Shape = Enum.PartType.Ball
+		flake.Size = Vector3.new(0.6, 0.6, 0.6)
+		flake.Material = Enum.Material.Neon
+		flake.Color = Color3.fromRGB(200, 240, 255)
+		flake.Anchored = true
+		flake.CanCollide = false
+		flake.CanQuery = false
+		flake.CanTouch = false
+		local target = Vector3.new(math.random(-120, 120), 0, math.random(-170, 170))
+		flake.Position = target + Vector3.new(0, 45, 0)
+		flake.Parent = workspace
+		TweenService:Create(flake, TweenInfo.new(4, Enum.EasingStyle.Linear), { Position = target }):Play()
+		Debris:AddItem(flake, 4)
+	end
+end
+
+-- Decorations ------------------------------------------------------------------------
+-- Each event puts themed props along both sides of the walkway while it's on.
+
+local decorFolder: Folder? = nil
+
+local function dpart(size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if shape then
+		p.Shape = shape
+	end
+	p.Parent = decorFolder
+	return p
+end
+
+local function floatText(adornee: BasePart, text: string, color: Color3, size: number)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromScale(size, size * 0.5)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 200
+	bb.Parent = adornee
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.Text = text
+	label.TextColor3 = color
+	label.TextStrokeTransparency = 0
+	label.Parent = bb
+end
+
+local BALL = Enum.PartType.Ball
+local NEON = Enum.Material.Neon
+local RAINBOW = {
+	Color3.fromRGB(255, 80, 80), Color3.fromRGB(255, 170, 60), Color3.fromRGB(255, 230, 80),
+	Color3.fromRGB(90, 230, 110), Color3.fromRGB(80, 160, 255), Color3.fromRGB(180, 100, 255),
+}
+
+local function prop(kind: string, base: CFrame, i: number)
+	local function up(y: number): CFrame
+		return base * CFrame.new(0, y, 0)
+	end
+	if kind == "gold" then
+		dpart(Vector3.new(1.6, 8, 1.6), up(4), Color3.fromRGB(255, 200, 50), Enum.Material.Foil)
+		local orb = dpart(Vector3.new(2.4, 2.4, 2.4), up(9.2), Color3.fromRGB(255, 220, 90), NEON, BALL)
+		local sparkles = Instance.new("Sparkles")
+		sparkles.SparkleColor = Color3.fromRGB(255, 210, 60)
+		sparkles.Parent = orb
+	elseif kind == "disco" or kind == "rainbow" then
+		dpart(Vector3.new(0.5, 10, 0.5), up(5), Color3.fromRGB(60, 60, 70), Enum.Material.Metal)
+		local isDisco = kind == "disco"
+		local ball = dpart(Vector3.new(3, 3, 3), up(11), if isDisco then Color3.fromRGB(230, 230, 240) else RAINBOW[i % #RAINBOW + 1], if isDisco then Enum.Material.Foil else NEON, BALL)
+		local light = Instance.new("PointLight")
+		light.Color = RAINBOW[i % #RAINBOW + 1]
+		light.Range = 22
+		light.Brightness = 3
+		light.Parent = ball
+		if not isDisco then
+			for j, c in RAINBOW do
+				dpart(Vector3.new(1, 1, 1), up(12.8 + j * 0.7) * CFrame.Angles(0, j, 0) * CFrame.new(1.4, 0, 0), c, NEON, BALL)
+			end
+		end
+	elseif kind == "crystal" or kind == "ice" then
+		local isCrystal = kind == "crystal"
+		local color = if isCrystal then Color3.fromRGB(170, 90, 255) else Color3.fromRGB(170, 230, 255)
+		local mat = if isCrystal then NEON else Enum.Material.Ice
+		dpart(Vector3.new(1.6, 6, 1.6), up(3) * CFrame.Angles(0, 0, math.rad(8)), color, mat)
+		dpart(Vector3.new(1.2, 4, 1.2), up(2) * CFrame.new(1.4, 0, 0.5) * CFrame.Angles(0, 0, math.rad(-20)), color, mat)
+		dpart(Vector3.new(1, 3, 1), up(1.5) * CFrame.new(-1.3, 0, -0.4) * CFrame.Angles(math.rad(15), 0, math.rad(22)), color, mat)
+		if isCrystal then
+			local fire = Instance.new("Fire")
+			fire.Color = Color3.fromRGB(170, 90, 255)
+			fire.SecondaryColor = Color3.fromRGB(80, 200, 255)
+			fire.Parent = dpart(Vector3.new(1, 1, 1), up(6.5), color, NEON, BALL)
+		end
+	elseif kind == "clover" then
+		dpart(Vector3.new(0.6, 6, 0.6), up(3), Color3.fromRGB(60, 140, 60), Enum.Material.Grass)
+		for _, o in { Vector3.new(-1.2, 0, 0), Vector3.new(1.2, 0, 0), Vector3.new(0, 1.2, 0), Vector3.new(0, -1.2, 0) } do
+			dpart(Vector3.new(2.4, 2.4, 0.6), up(7.5) * CFrame.new(o), Color3.fromRGB(90, 220, 100), Enum.Material.Grass, BALL)
+		end
+	elseif kind == "money" then
+		for j = 0, 3 do
+			dpart(Vector3.new(3, 0.8, 1.6), up(0.4 + j * 0.8) * CFrame.Angles(0, j * 0.4, 0), Color3.fromRGB(90, 210, 110), NEON)
+		end
+		floatText(dpart(Vector3.new(1, 1, 1), up(5), Color3.fromRGB(90, 210, 110), NEON, BALL), "💵", Color3.new(1, 1, 1), 4)
+	elseif kind == "2x" or kind == "sale" then
+		dpart(Vector3.new(0.5, 8, 0.5), up(4), Color3.fromRGB(60, 60, 70), Enum.Material.Metal)
+		local board = dpart(Vector3.new(1, 1, 1), up(9), Color3.new(1, 1, 1), NEON, BALL)
+		board.Transparency = 1
+		local isCash = kind == "2x"
+		floatText(board, if isCash then "💰 2X CASH" else "🏷 SALE -40%", if isCash then Color3.fromRGB(255, 230, 90) else Color3.fromRGB(255, 90, 90), 10)
+	elseif kind == "speed" then
+		for j = 0, 2 do
+			local arrowBase = up(0.25) * CFrame.new(0, 0, j * 4 - 4)
+			dpart(Vector3.new(0.8, 0.2, 4), arrowBase * CFrame.new(-1.2, 0, 0) * CFrame.Angles(0, math.rad(-35), 0), Color3.fromRGB(90, 220, 255), NEON)
+			dpart(Vector3.new(0.8, 0.2, 4), arrowBase * CFrame.new(1.2, 0, 0) * CFrame.Angles(0, math.rad(35), 0), Color3.fromRGB(90, 220, 255), NEON)
+		end
+	elseif kind == "storm" then
+		for j, o in { Vector3.new(-3, 0, 0), Vector3.new(0, 1, 0), Vector3.new(3, 0, 0), Vector3.new(0, -0.5, 2) } do
+			local g = 60 + j * 8
+			dpart(Vector3.new(6, 6, 6), up(24) * CFrame.new(o), Color3.fromRGB(g, g, g + 15), Enum.Material.SmoothPlastic, BALL)
+		end
+		dpart(Vector3.new(0.5, 8, 0.3), up(17) * CFrame.Angles(0, 0, math.rad(20)), Color3.fromRGB(255, 240, 90), NEON)
+		dpart(Vector3.new(0.5, 6, 0.3), up(11) * CFrame.new(1.2, 0, 0) * CFrame.Angles(0, 0, math.rad(-25)), Color3.fromRGB(255, 240, 90), NEON)
+	end
+end
+
+local function clearDecor()
+	if decorFolder then
+		decorFolder:Destroy()
+		decorFolder = nil
+	end
+end
+
+local function buildDecor(kind: string?)
+	clearDecor()
+	if not kind then
+		return
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "EventDecor"
+	folder.Parent = workspace
+	decorFolder = folder
+	local i = 0
+	for _, x in { -21, 21 } do
+		for _, z in { -140, -95, -50, 50, 95, 140 } do
+			i += 1
+			local ok, err = pcall(prop, kind, CFrame.new(x, 0, z), i)
+			if not ok then
+				warn("[Events] decor: " .. tostring(err))
+			end
+		end
+	end
+end
+
+-- Big sign under the FURNITURE HEIST title: countdown to the next event.
+local signLabels: { TextLabel } = {}
+local nextEventAt = 0
+
+local function buildSign()
+	local board = Instance.new("Part")
+	board.Name = "EventTimerSign"
+	board.Anchored = true
+	board.CanCollide = false
+	board.Size = Vector3.new(24, 4.5, 1)
+	board.CFrame = CFrame.new(0, 17.5, 0)
+	board.Color = Color3.fromRGB(35, 25, 60)
+	board.Material = Enum.Material.SmoothPlastic
+	board.Parent = workspace:FindFirstChild("Map") or workspace
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = face
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 30
+		gui.LightInfluence = 0
+		gui.Parent = board
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.FredokaOne
+		label.TextScaled = true
+		label.TextColor3 = Color3.fromRGB(255, 230, 120)
+		label.TextStrokeTransparency = 0
+		label.Text = "⏰ NEXT EVENT SOON"
+		label.Parent = gui
+		table.insert(signLabels, label)
+	end
+end
+
+local function clock(seconds: number): string
+	seconds = math.max(0, math.floor(seconds))
+	local h, m, sec = seconds // 3600, (seconds // 60) % 60, seconds % 60
+	if h > 0 then
+		return ("%d:%02d:%02d"):format(h, m, sec)
+	end
+	return ("%d:%02d"):format(m, sec)
+end
+
+local function updateSign()
+	local t = workspace:GetServerTimeNow()
+	local text, color
+	if current then
+		local endsAt = workspace:GetAttribute("EventEndsAt") or t
+		text = "🌟 " .. string.upper(current.name) .. " — " .. clock(endsAt - t) .. " left"
+		color = current.color
+	else
+		text = "⏰ NEXT EVENT IN " .. clock(nextEventAt - t)
+		color = Color3.fromRGB(255, 230, 120)
+	end
+	for _, label in signLabels do
+		label.Text = text
+		label.TextColor3 = color
+	end
+end
+
 local function runEvent(ev)
 	local token = {}
 	activeToken = token
@@ -3569,7 +4083,9 @@ local function runEvent(ev)
 	workspace:SetAttribute("EventDescription", ev.description)
 	workspace:SetAttribute("EventColor", ev.color)
 	workspace:SetAttribute("EventEndsAt", workspace:GetServerTimeNow() + ev.duration)
-	notify(nil, "🌟 " .. string.upper(ev.name) .. "! " .. ev.description, ev.color)
+	local itemText = if ev.item and Config.Items[ev.item] then " Look out for the " .. Config.Items[ev.item].name .. "!" else ""
+	notify(nil, "🌟 " .. string.upper(ev.name) .. "! " .. ev.description .. itemText, ev.color)
+	buildDecor(ev.decor)
 
 	local endsAt = os.clock() + ev.duration
 	local hue = 0
@@ -3583,6 +4099,8 @@ local function runEvent(ev)
 			for _ = 1, 2 do
 				spawnCash()
 			end
+		elseif ev.effect == "snow" then
+			spawnSnow()
 		end
 		task.wait(0.4)
 	end
@@ -3591,6 +4109,7 @@ local function runEvent(ev)
 		activeToken = nil
 		current = nil
 		restoreLighting()
+		clearDecor()
 		workspace:SetAttribute("ActiveEvent", nil)
 		workspace:SetAttribute("EventDescription", nil)
 		workspace:SetAttribute("EventColor", nil)
@@ -3619,12 +4138,33 @@ function Events.start(notifyFn)
 	for _, key in LIGHTING_KEYS do
 		originalLighting[key] = (Lighting :: any)[key]
 	end
+	local ok, err = pcall(buildSign)
+	if not ok then
+		warn("[Events] sign: " .. tostring(err))
+	end
+
+	-- One event every EVENT_MIN_GAP..EVENT_MAX_GAP seconds (2 hours by default)
 	task.spawn(function()
 		while true do
-			task.wait(math.random(Config.EVENT_MIN_GAP, Config.EVENT_MAX_GAP))
+			nextEventAt = workspace:GetServerTimeNow() + math.random(Config.EVENT_MIN_GAP, Config.EVENT_MAX_GAP)
+			workspace:SetAttribute("NextEventAt", nextEventAt)
+			while workspace:GetServerTimeNow() < nextEventAt do
+				task.wait(1)
+			end
 			if not current then
 				Events.trigger(nil)
 			end
+			task.wait(1)
+			while current do
+				task.wait(1)
+			end
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			pcall(updateSign)
+			task.wait(1)
 		end
 	end)
 end
@@ -3952,9 +4492,16 @@ function Data.hasPass(player: Player, key: string): boolean
 	return data ~= nil and data.passes[key] == true
 end
 
+-- Extra floors above the ground floor (built when the spots need them).
 function Data.floors(player: Player): number
 	local data = profiles[player]
-	return if data then math.min(data.rebirths, Config.MAX_REBIRTHS) else 0
+	return if data then Config.extraFloors(data.rebirths) else 0
+end
+
+-- Furniture spots unlocked (10 + 1 per rebirth).
+function Data.slots(player: Player): number
+	local data = profiles[player]
+	return Config.slotCount(if data then data.rebirths else 0)
 end
 
 function Data.indexComplete(player: Player): boolean
@@ -4284,7 +4831,7 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 			textLabel(bb, "✦ " .. string.upper(mut) .. " ✦", Config.Mutations[mut].color, 1, h)
 		end
 		textLabel(bb, def.name, Color3.new(1, 1, 1), 2, h)
-		local rarityLabel = textLabel(bb, def.rarity, rarity.color, 3, h)
+		local rarityLabel = textLabel(bb, if def.event then "⭐ " .. def.rarity .. " • EVENT" else def.rarity, rarity.color, 3, h)
 		if def.rarity == "Secret" then
 			rarityLabel.TextStrokeColor3 = Color3.new(1, 1, 1)
 			rarityLabel.TextStrokeTransparency = 0
@@ -4946,12 +5493,12 @@ gui.Parent = playerGui
 local cashFrame = Instance.new("Frame")
 cashFrame.AnchorPoint = Vector2.new(0.5, 0)
 cashFrame.Position = UDim2.new(0.5, 0, 0, 8)
-cashFrame.Size = UDim2.fromOffset(260, 74)
+cashFrame.Size = UDim2.fromOffset(170, 48)
 cashFrame.BackgroundColor3 = DARK
 cashFrame.BackgroundTransparency = 0.15
 cashFrame.Parent = gui
-corner(cashFrame, 16)
-stroke(cashFrame, Color3.fromRGB(255, 210, 80), 3)
+corner(cashFrame, 12)
+stroke(cashFrame, Color3.fromRGB(255, 210, 80), 2)
 local cashGradient = Instance.new("UIGradient")
 cashGradient.Rotation = 90
 cashGradient.Color = ColorSequence.new(Color3.fromRGB(80, 60, 130), Color3.fromRGB(30, 22, 50))
@@ -4976,7 +5523,7 @@ local rateLabel = label(cashFrame, {
 
 local eventFrame = Instance.new("Frame")
 eventFrame.AnchorPoint = Vector2.new(0.5, 0)
-eventFrame.Position = UDim2.new(0.5, 0, 0, 90)
+eventFrame.Position = UDim2.new(0.5, 0, 0, 62)
 eventFrame.Size = UDim2.fromOffset(420, 58)
 eventFrame.BackgroundColor3 = DARK
 eventFrame.BackgroundTransparency = 0.1
@@ -5036,7 +5583,7 @@ local rebirthButton = button(side, "♻ Rebirth", Color3.fromRGB(255, 150, 50), 
 local toastHolder = Instance.new("Frame")
 toastHolder.BackgroundTransparency = 1
 toastHolder.AnchorPoint = Vector2.new(0.5, 0)
-toastHolder.Position = UDim2.new(0.5, 0, 0, 156)
+toastHolder.Position = UDim2.new(0.5, 0, 0, 128)
 toastHolder.Size = UDim2.fromOffset(520, 220)
 toastHolder.Parent = gui
 local toastLayout = Instance.new("UIListLayout")
@@ -5127,10 +5674,10 @@ local function refreshPanel()
 	local cost = player:GetAttribute("RebirthCost") or Config.rebirthCost(rebirths)
 	local nextMult = Config.multiplier(rebirths + 1)
 	if rebirths >= Config.MAX_REBIRTHS then
-		panelInfo.Text = ("👑 MAX REBIRTH (%d/%d)!\nYou have every floor. Amazing!"):format(rebirths, Config.MAX_REBIRTHS)
+		panelInfo.Text = ("👑 MAX REBIRTH (%d/%d)!\nYou have %d furniture spots. Amazing!"):format(rebirths, Config.MAX_REBIRTHS, Config.slotCount(rebirths))
 		return
 	end
-	panelInfo.Text = ("Rebirth %d/%d • Cost: %s\nIncome x%s + a NEW FLOOR (10 more slots)\nYour cash and furniture will reset!"):format(rebirths + 1, Config.MAX_REBIRTHS, Config.money(cost), tostring(nextMult))
+	panelInfo.Text = ("Rebirth %d/%d • Cost: %s\nIncome x%s + 1 more furniture spot\nYour cash and furniture will reset!"):format(rebirths + 1, Config.MAX_REBIRTHS, Config.money(cost), tostring(nextMult))
 end
 
 rebirthButton.Activated:Connect(function()
@@ -6076,7 +6623,7 @@ do
 			label(cell, {
 				Size = UDim2.new(1, -8, 0, 18),
 				Position = UDim2.fromOffset(4, 42),
-				Text = def.rarity,
+				Text = if def.event then "⭐ " .. def.event else def.rarity,
 				TextColor3 = rarityColor(def.rarity),
 			})
 			-- One dot per mutation: lit up when you've owned that version

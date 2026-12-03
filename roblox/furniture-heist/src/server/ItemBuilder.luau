@@ -179,7 +179,7 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 			textLabel(bb, "✦ " .. string.upper(mut) .. " ✦", Config.Mutations[mut].color, 1, h)
 		end
 		textLabel(bb, def.name, Color3.new(1, 1, 1), 2, h)
-		local rarityLabel = textLabel(bb, def.rarity, rarity.color, 3, h)
+		local rarityLabel = textLabel(bb, if def.event then "⭐ " .. def.rarity .. " • EVENT" else def.rarity, rarity.color, 3, h)
 		if def.rarity == "Secret" then
 			rarityLabel.TextStrokeColor3 = Color3.new(1, 1, 1)
 			rarityLabel.TextStrokeTransparency = 0

@@ -12,6 +12,8 @@ Config.DATASTORE_NAME = "FurnitureHeist_v1"
 -- Economy
 Config.START_CASH = 100
 Config.SLOTS_PER_PLOT = 10 -- slots on each floor of a room
+Config.START_SLOTS = 10 -- furniture spots you start with
+Config.SLOTS_PER_REBIRTH = 1 -- extra spots each rebirth (new floors are added when one fills up)
 Config.SELL_RATE = 0.5 -- sell for 50% of the item's value
 
 -- Bases
@@ -29,7 +31,7 @@ Config.BELT_SPEED = 7 -- studs / second
 Config.BELT_SPAWN_INTERVAL = 2.5 -- seconds between drops
 Config.WALK_TO_ROOM_SPEED = 9 -- studs / second a bought item walks to its room (others can snipe it)
 
--- Rebirth (each rebirth also adds a new floor with more slots to your room)
+-- Rebirth (each rebirth also unlocks one more furniture spot)
 Config.REBIRTH_BASE = 250000
 Config.REBIRTH_GROWTH = 4
 Config.REBIRTH_BONUS = 0.5 -- +50% income per rebirth
@@ -88,8 +90,9 @@ Config.INDEX_COMPLETE_BONUS = 0.25 -- +25% income when every item is found
 Config.MUSIC = {}
 
 -- Weather / admin-style global events
-Config.EVENT_MIN_GAP = 150
-Config.EVENT_MAX_GAP = 270
+Config.EVENT_MIN_GAP = 7200 -- 2 hours between events (admins can start one any time with /event)
+Config.EVENT_MAX_GAP = 7200
+Config.EVENT_ITEM_CHANCE = 0.12 -- chance each conveyor drop is the event's special item
 
 Config.RarityOrder = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
 Config.Rarities = {
@@ -115,6 +118,8 @@ Config.Mutations = {
 Config.Events = {
 	{
 		name = "Golden Hour",
+		item = "SunsetSofa",
+		decor = "gold",
 		description = "Gold mutations are 6x more likely!",
 		duration = 90,
 		color = Color3.fromRGB(255, 190, 60),
@@ -127,6 +132,8 @@ Config.Events = {
 	},
 	{
 		name = "Disco Night",
+		item = "DiscoDanceFloor",
+		decor = "disco",
 		description = "Rainbow mutations are 8x more likely!",
 		duration = 90,
 		color = Color3.fromRGB(255, 90, 220),
@@ -139,6 +146,8 @@ Config.Events = {
 	},
 	{
 		name = "Meteor Shower",
+		item = "MeteorRockLamp",
+		decor = "crystal",
 		description = "Cosmic mutations are 10x more likely!",
 		duration = 75,
 		color = Color3.fromRGB(150, 90, 255),
@@ -152,6 +161,8 @@ Config.Events = {
 	},
 	{
 		name = "Luck Rush",
+		item = "LuckyCloverChair",
+		decor = "clover",
 		description = "Rare+ furniture drops 3x more often!",
 		duration = 90,
 		color = Color3.fromRGB(90, 255, 140),
@@ -163,6 +174,8 @@ Config.Events = {
 	},
 	{
 		name = "Money Rain",
+		item = "MoneyVault",
+		decor = "money",
 		description = "Cash is falling from the sky! Grab it!",
 		duration = 60,
 		color = Color3.fromRGB(110, 255, 130),
@@ -174,6 +187,8 @@ Config.Events = {
 	},
 	{
 		name = "Double Income",
+		item = "TwinATM",
+		decor = "2x",
 		description = "All furniture earns 2x cash!",
 		duration = 90,
 		color = Color3.fromRGB(255, 230, 90),
@@ -184,6 +199,8 @@ Config.Events = {
 	},
 	{
 		name = "Speed Frenzy",
+		item = "RocketChair",
+		decor = "speed",
 		description = "Everyone runs super fast!",
 		duration = 60,
 		color = Color3.fromRGB(90, 220, 255),
@@ -194,6 +211,8 @@ Config.Events = {
 	},
 	{
 		name = "Secret Storm",
+		item = "StormCloudBed",
+		decor = "storm",
 		description = "Mythic and Secret drops are 5x more likely!",
 		duration = 60,
 		color = Color3.fromRGB(40, 40, 40),
@@ -207,10 +226,50 @@ Config.Events = {
 	},
 	{
 		name = "Clearance Sale",
+		item = "BargainBin",
+		decor = "sale",
 		description = "Everything on the conveyor is 40% off!",
 		duration = 60,
 		color = Color3.fromRGB(255, 90, 90),
 		mods = { priceMult = 0.6, spawnMult = 0.7 },
+		lighting = {},
+	},
+	{
+		name = "Rainbow Party",
+		item = "RainbowSlide",
+		decor = "rainbow",
+		description = "Rainbow mutations are 6x more likely!",
+		duration = 90,
+		color = Color3.fromRGB(255, 120, 220),
+		mods = { mutBoost = { Rainbow = 6 } },
+		lighting = {
+			Ambient = Color3.fromRGB(150, 100, 160),
+		},
+		effect = "disco",
+	},
+	{
+		name = "Diamond Dust",
+		item = "IceThrone",
+		decor = "ice",
+		description = "Diamond mutations are 6x more likely!",
+		duration = 90,
+		color = Color3.fromRGB(150, 230, 255),
+		mods = { mutBoost = { Diamond = 6 } },
+		lighting = {
+			ClockTime = 9,
+			Ambient = Color3.fromRGB(120, 160, 200),
+			OutdoorAmbient = Color3.fromRGB(170, 210, 240),
+		},
+		effect = "snow",
+	},
+	{
+		name = "Fast Belt",
+		item = "ConveyorCouch",
+		decor = "speed",
+		description = "The conveyor drops furniture 3x faster!",
+		duration = 60,
+		color = Color3.fromRGB(255, 170, 40),
+		mods = { spawnMult = 0.33 },
 		lighting = {},
 	},
 }
@@ -224,7 +283,20 @@ for _, rarity in Config.RarityOrder do
 	Config.ItemsByRarity[rarity] = {}
 end
 for _, id in Items.order do
-	table.insert(Config.ItemsByRarity[Items.defs[id].rarity], id)
+	-- Event items never drop normally (or from crates)
+	if not Items.defs[id].event then
+		table.insert(Config.ItemsByRarity[Items.defs[id].rarity], id)
+	end
+end
+
+-- Furniture spots you have after this many rebirths
+function Config.slotCount(rebirths: number): number
+	return Config.START_SLOTS + Config.SLOTS_PER_REBIRTH * math.max(0, rebirths)
+end
+
+-- How many floors above the ground floor those spots need
+function Config.extraFloors(rebirths: number): number
+	return math.max(0, math.ceil(Config.slotCount(rebirths) / Config.SLOTS_PER_PLOT) - 1)
 end
 
 function Config.rarityIndex(rarity: string): number

@@ -16,6 +16,8 @@
 --   /speed 50 [name]              set walk speed (/speed off to reset)
 --   /tp Bob  /bring Bob           teleport to Bob / bring Bob to you
 --   /announce Hello everyone!     big message on everyone's screen
+--   /take Bob all                 remove all of Bob's furniture
+--   /take Bob HotTub [Mutation]   remove Bob's Hot Tubs
 --   /kick Bob [reason]            kick a player
 --   /reset Bob                    wipe Bob's progress (careful!)
 --   /cmds                         show this list
@@ -60,6 +62,7 @@ local HELP = {
 	"/speed 50 [Name]  — walk speed (/speed off)",
 	"/tp Name  /bring Name  — teleport",
 	"/announce text  — big message for everyone",
+	"/take Name all  /take Name ItemName  — remove someone's furniture",
 	"/kick Name [reason]  /reset Name  — kick / wipe progress",
 }
 
@@ -307,6 +310,29 @@ local function run(caller: Player, message: string)
 			announceRemote:FireAllClients(text, caller.DisplayName)
 		end
 
+	elseif command == "take" then
+		-- /take Name all   or   /take Name ItemName [Mutation]
+		local target = if args[1] then findPlayer(caller, args[1]) else nil
+		local what = string.lower(args[2] or "")
+		if not target or what == "" then
+			notify(caller, "Try: /take Name all  or  /take Name HotTub", RED)
+			return
+		end
+		local itemId, mut = nil, nil
+		if what ~= "all" then
+			itemId = findItem(args[2])
+			mut = findMutation(args[3])
+			if not itemId then
+				notify(caller, "Unknown item. Try e.g. /take Name HotTub  or  /take Name all", RED)
+				return
+			end
+		end
+		local n = Plots.takeItems(target, itemId, mut)
+		notify(caller, ("Took %d furniture from %s"):format(n, target.DisplayName), GREEN)
+		if n > 0 then
+			notify(target, "An admin removed " .. n .. " furniture from your room.", RED)
+		end
+
 	elseif command == "kick" then
 		local target = findPlayer(caller, args[1])
 		if not target or not args[1] then
@@ -324,12 +350,12 @@ local function run(caller: Player, message: string)
 			notify(caller, "Type the name: /reset PlayerName  (wipes ALL their progress)", RED)
 			return
 		end
-		Plots.clearItems(target)
-		Plots.resetFloors(target)
 		data.cash = Config.START_CASH
 		data.rebirths = 0
 		data.upgrades = {}
 		data.index = {}
+		Plots.clearItems(target)
+		Plots.resetFloors(target)
 		Data.refreshFull(target)
 		Plots.teleportHome(target)
 		notify(caller, "Reset " .. target.DisplayName .. "'s progress.", GREEN)
@@ -359,7 +385,7 @@ function Admin.init(notifyFn)
 			holder.Name = "TextChatCommands"
 			holder.Parent = TextChatService
 		end
-		for _, name in { "give", "event", "drop", "cmds", "fly", "speed", "tp", "bring", "announce", "kick", "reset" } do
+		for _, name in { "give", "event", "drop", "cmds", "fly", "speed", "tp", "bring", "announce", "kick", "reset", "take" } do
 			local command = Instance.new("TextChatCommand")
 			command.Name = "Admin_" .. name
 			command.PrimaryAlias = "/" .. name

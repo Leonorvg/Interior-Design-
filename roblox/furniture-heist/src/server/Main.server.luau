@@ -211,8 +211,10 @@ rebirthRemote.OnServerInvoke = function(player: Player)
 	fx(player, "rebirth", nil, nil)
 
 	local mult = Config.multiplier(data.rebirths)
-	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income and got Floor " .. (data.rebirths + 1) .. "!", GOLD)
-	return true, "Rebirthed! Income x" .. mult .. " and a new floor — use the blue UP pad in your room!"
+	notify(nil, "♻ " .. player.DisplayName .. " rebirthed! Now earning x" .. mult .. " income with " .. Data.slots(player) .. " furniture spots!", GOLD)
+	local extra = if Data.floors(player) > Config.extraFloors(data.rebirths - 1)
+		then " A new floor opened — use the blue UP pad!" else ""
+	return true, "Rebirthed! Income x" .. mult .. " and +1 furniture spot." .. extra
 
 end
 

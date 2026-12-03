@@ -78,12 +78,17 @@ end
 
 -- Slots -----------------------------------------------------------------------
 
+-- Spots this player has unlocked (10 + 1 per rebirth).
+local function unlockedCount(ps): number
+	return math.min(Data.slots(ps.player), #ps.plot.slots)
+end
+
 function Plots.freeSlot(player: Player): number?
 	local ps = owners[player]
 	if not ps then
 		return nil
 	end
-	for i = 1, #ps.plot.slots do
+	for i = 1, unlockedCount(ps) do
 		if ps.slots[i] == nil then
 			return i
 		end
@@ -97,7 +102,7 @@ function Plots.freeSlotCount(player: Player): number
 		return 0
 	end
 	local n = 0
-	for i = 1, #ps.plot.slots do
+	for i = 1, unlockedCount(ps) do
 		if ps.slots[i] == nil then
 			n += 1
 		end
@@ -251,7 +256,7 @@ function Plots.claim(player: Player, savedItems: { any })
 		if type(entry) == "table" and Config.Items[entry.id] then
 			local mut = if Config.Mutations[entry.mut] then entry.mut else "None"
 			local index = tonumber(entry.slot)
-			if not index or index < 1 or index > #ps.plot.slots or ps.slots[index] then
+			if not index or index < 1 or index > unlockedCount(ps) or ps.slots[index] then
 				index = Plots.freeSlot(player)
 			end
 			if index then
@@ -325,6 +330,31 @@ function Plots.setFloors(player: Player, count: number)
 		end
 	end
 	player:SetAttribute("Floors", #plot.floors + 1)
+
+	-- Locked spots are grey and say which rebirth unlocks them
+	local unlocked = unlockedCount(ps)
+	for i, parts in plot.slots do
+		local locked = i > unlocked
+		parts.pad.Color = if locked then Color3.fromRGB(120, 120, 130) else Color3.fromRGB(250, 245, 235)
+		parts.pad.Material = if locked then Enum.Material.SmoothPlastic else Enum.Material.Marble
+		parts.collect.Transparency = if locked then 0.85 else 0.15
+		if locked then
+			local need = math.ceil((i - Config.START_SLOTS) / Config.SLOTS_PER_REBIRTH)
+			parts.label.Text = "🔒 Rebirth " .. need
+		elseif not ps.slots[i] then
+			parts.label.Text = ""
+		end
+	end
+end
+
+-- Puts every spot back to normal (when the owner leaves).
+local function resetSlotLooks(plot)
+	for _, parts in plot.slots do
+		parts.pad.Color = Color3.fromRGB(250, 245, 235)
+		parts.pad.Material = Enum.Material.Marble
+		parts.collect.Transparency = 0.15
+		parts.label.Text = ""
+	end
 end
 
 -- Admin /reset: remove every upper floor.
@@ -332,9 +362,10 @@ function Plots.resetFloors(player: Player)
 	local ps = owners[player]
 	if ps then
 		World.clearFloors(ps.plot)
-		player:SetAttribute("Floors", 1)
+		Plots.setFloors(player, 0)
 	end
 end
+
 
 -- Tutorial ------------------------------------------------------------------------------
 
@@ -431,6 +462,7 @@ function Plots.release(player: Player)
 	Plots.clearItems(player)
 	local plot = ps.plot
 	World.clearFloors(plot)
+	resetSlotLooks(plot)
 	plot.owner = nil
 	plot.signLabel.Text = "Empty Room"
 	plot.model:SetAttribute("Locked", false)
@@ -716,6 +748,24 @@ function Plots.init(plots, notifyFn, fxFn)
 			updateLocksAndHeists()
 		end
 	end)
+end
+
+-- Admin /take: remove furniture from someone's room. itemId nil = everything.
+function Plots.takeItems(player: Player, itemId: string?, mut: string?): number
+	local ps = owners[player]
+	if not ps then
+		return 0
+	end
+	cancelHeistsAgainst(ps)
+	local n = 0
+	for i = 1, #ps.plot.slots do
+		local slot = ps.slots[i]
+		if slot and (itemId == nil or slot.itemId == itemId) and (mut == nil or slot.mut == mut) then
+			clearSlot(ps, i)
+			n += 1
+		end
+	end
+	return n
 end
 
 return Plots

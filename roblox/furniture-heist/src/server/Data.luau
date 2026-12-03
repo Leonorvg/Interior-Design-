@@ -171,9 +171,16 @@ function Data.hasPass(player: Player, key: string): boolean
 	return data ~= nil and data.passes[key] == true
 end
 
+-- Extra floors above the ground floor (built when the spots need them).
 function Data.floors(player: Player): number
 	local data = profiles[player]
-	return if data then math.min(data.rebirths, Config.MAX_REBIRTHS) else 0
+	return if data then Config.extraFloors(data.rebirths) else 0
+end
+
+-- Furniture spots unlocked (10 + 1 per rebirth).
+function Data.slots(player: Player): number
+	local data = profiles[player]
+	return Config.slotCount(if data then data.rebirths else 0)
 end
 
 function Data.indexComplete(player: Player): boolean

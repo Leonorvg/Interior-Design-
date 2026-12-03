@@ -5,6 +5,7 @@ UPDATE "STEAL A FURNITURE" - THE BIG UPDATE
 ============================================================
 
 You only copy ONE line. It downloads all the new scripts by itself.
+(Already did it before? Just do it again - it always gets the newest version.)
 
 STEP 1 - Open your game
   1. Open Roblox Studio on the laptop and open your game.
@@ -35,8 +36,10 @@ local H=game:GetService("HttpService") local was=H.HttpEnabled H.HttpEnabled=tru
 ------------------------------------------------------------
 WHAT'S NEW
 ------------------------------------------------------------
-- FLOORS: every rebirth adds a new floor to your room (10 more slots).
-  Max rebirth is 25 = 26 floors! Blue UP pad / orange DOWN pad = elevator.
+- SPOTS: every rebirth unlocks +1 furniture spot (max rebirth 25 = 35 spots).
+  When a floor is full, the next spots are on a new floor.
+  Blue UP pad / orange DOWN pad = elevator. Grey spots say which rebirth
+  unlocks them.
 - SHOP button: Upgrades (walk speed, income, longer lock, bonk power,
   sneaky thief), Lucky Crates (Basic, Golden, Cosmic) and Game Passes.
 - INDEX button: every furniture you ever owned. New ones give bonus cash.
@@ -47,7 +50,12 @@ WHAT'S NEW
 - 10 new furniture: Potted Cactus, Mini Fridge, Arcade Machine,
   Disco Ball, Jukebox, Popcorn Machine, Waterfall Wall, Dragon Egg Lamp,
   Black Hole Beanbag, Rainbow Unicorn Bed.
-- 4 new events: Money Rain, Double Income, Speed Frenzy, Secret Storm.
+- EVENTS happen every 2 hours. A big sign under the FURNITURE HEIST title
+  counts down to the next one. Each event decorates the map and has its
+  own special furniture that ONLY drops during that event (12 event items!).
+- 7 new events: Money Rain, Double Income, Speed Frenzy, Secret Storm,
+  Rainbow Party, Diamond Dust, Fast Belt.
+- The cash box at the top of the screen is smaller.
 - Leaderboards are included (Money, Rebirths, Time Played).
 
 ------------------------------------------------------------
@@ -63,8 +71,10 @@ NEW ADMIN COMMANDS (type in chat)
   /tp Name   /bring Name   teleport
   /announce Hello!         big message on everyone's screen
   /kick Name               kick someone
+  /take Name all           remove ALL furniture from someone's room
+  /take Name HotTub        remove one kind of furniture from them
   /reset Name              wipe someone's progress (careful!)
-  /event Money Rain        start an event
+  /event Money Rain        start an event right now (/event = random)
 
 If the game is on your BROTHER'S account, the commands only work for
 him (and for everyone while testing in Studio). To add yourself:

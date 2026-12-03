@@ -35,6 +35,10 @@ Items.order = {
 	"Chandelier", "HotTub", "WaterfallWall",
 	"GoldenToilet", "RoyalThrone", "DragonEggLamp",
 	"SpacePodBed", "InfinityCouch", "BlackHoleBeanbag", "UnicornBed",
+	-- Event items: only drop on the conveyor during their event
+	"BargainBin", "ConveyorCouch", "SunsetSofa", "LuckyCloverChair", "DiscoDanceFloor",
+	"RocketChair", "TwinATM", "MeteorRockLamp", "IceThrone", "MoneyVault",
+	"RainbowSlide", "StormCloudBed",
 }
 
 Items.defs = {
@@ -348,6 +352,136 @@ Items.defs = {
 			P(V(5.7, 0.3, 1.2), V(0, 2.4, 1), C(80, 160, 255), M.Neon),
 			P(V(6, 4, 0.6), V(0, 3.5, 3.3), C(255, 255, 255), M.Foil),
 			P(V(0.6, 2.6, 0.6), V(0, 6.6, 3.3), C(255, 215, 90), M.Neon, { rot = V(-15, 0, 0) }),
+		},
+	},
+	-- EVENT ITEMS (event = the event they drop in) ------------------------------
+	BargainBin = {
+		name = "Bargain Bin", rarity = "Epic", event = "Clearance Sale", price = 30000, income = 400,
+		parts = {
+			P(V(4, 3, 4), V(0, 1.5, 0), C(200, 40, 40), M.Metal),
+			P(V(3.6, 0.6, 3.6), V(0, 3.1, 0), C(255, 220, 60), M.SmoothPlastic),
+			P(V(1, 1, 1), V(-0.8, 3.6, 0.5), C(90, 160, 255), M.SmoothPlastic, BALL),
+			P(V(1.2, 0.8, 0.8), V(0.9, 3.6, -0.4), C(120, 220, 120)),
+			P(V(3, 1.4, 0.2), V(0, 1.8, -2.05), C(255, 255, 255), M.Neon),
+		},
+	},
+	ConveyorCouch = {
+		name = "Conveyor Couch", rarity = "Epic", event = "Fast Belt", price = 40000, income = 500,
+		parts = {
+			P(V(6, 0.8, 3), V(0, 0.4, 0), C(45, 45, 58), M.DiamondPlate),
+			P(V(5.6, 1.2, 2.6), V(0, 1.4, 0), C(255, 170, 40), M.Fabric),
+			P(V(5.6, 2.4, 0.8), V(0, 2.8, 1), C(255, 170, 40), M.Fabric),
+			P(V(0.4, 0.4, 3.1), V(-3, 0.6, 0), C(255, 80, 200), M.Neon),
+			P(V(0.4, 0.4, 3.1), V(3, 0.6, 0), C(80, 220, 255), M.Neon),
+		},
+	},
+	SunsetSofa = {
+		name = "Sunset Sofa", rarity = "Legendary", event = "Golden Hour", price = 180000, income = 1900,
+		parts = {
+			P(V(6, 1.4, 3), V(0, 1, 0), C(255, 150, 60), M.Fabric),
+			P(V(6, 2.6, 0.8), V(0, 2.6, 1.1), C(255, 110, 70), M.Fabric),
+			P(V(0.8, 2, 3), V(-3, 1.6, 0), C(255, 190, 70), M.Fabric),
+			P(V(0.8, 2, 3), V(3, 1.6, 0), C(255, 190, 70), M.Fabric),
+			P(V(0.3, 2.4, 2.4), V(0, 4.6, 1.3), C(255, 220, 90), M.Neon, { shape = "Cylinder", rot = V(0, 90, 0) }),
+		},
+	},
+	LuckyCloverChair = {
+		name = "Lucky Clover Chair", rarity = "Legendary", event = "Luck Rush", price = 160000, income = 1700,
+		parts = {
+			P(V(0.6, 2, 0.6), V(0, 1, 0), C(60, 140, 60), M.Wood),
+			P(V(3.4, 0.6, 3.4), V(0, 2.3, 0), C(80, 200, 90), M.Grass),
+			P(V(2, 2, 0.6), V(-0.9, 3.8, 1.3), C(90, 220, 100), M.Grass, BALL),
+			P(V(2, 2, 0.6), V(0.9, 3.8, 1.3), C(90, 220, 100), M.Grass, BALL),
+			P(V(2, 2, 0.6), V(-0.9, 5.4, 1.3), C(90, 220, 100), M.Grass, BALL),
+			P(V(2, 2, 0.6), V(0.9, 5.4, 1.3), C(90, 220, 100), M.Grass, BALL),
+			P(V(0.6, 0.6, 0.6), V(0, 4.6, 0.9), C(255, 230, 90), M.Neon, BALL),
+		},
+	},
+	DiscoDanceFloor = {
+		name = "Disco Dance Floor", rarity = "Legendary", event = "Disco Night", price = 200000, income = 2100,
+		parts = {
+			P(V(2.8, 0.4, 2.8), V(-1.5, 0.2, -1.5), C(255, 80, 200), M.Neon),
+			P(V(2.8, 0.4, 2.8), V(1.5, 0.2, -1.5), C(80, 220, 255), M.Neon),
+			P(V(2.8, 0.4, 2.8), V(-1.5, 0.2, 1.5), C(255, 230, 80), M.Neon),
+			P(V(2.8, 0.4, 2.8), V(1.5, 0.2, 1.5), C(120, 255, 120), M.Neon),
+			P(V(0.3, 5, 0.3), V(0, 2.9, 0), C(200, 200, 210), M.Metal),
+			P(V(1.8, 1.8, 1.8), V(0, 5.6, 0), C(230, 230, 240), M.Foil, BALL),
+		},
+	},
+	RocketChair = {
+		name = "Rocket Chair", rarity = "Legendary", event = "Speed Frenzy", price = 210000, income = 2200,
+		parts = {
+			P(V(5, 2.6, 2.6), V(0, 3, 0), C(235, 235, 245), M.Metal, { shape = "Cylinder", rot = V(0, 0, 90) }),
+			P(V(2, 2, 2), V(0, 5.8, 0), C(220, 50, 60), M.SmoothPlastic, BALL),
+			P(V(2.2, 0.5, 1.6), V(0, 2.6, -1.5), C(60, 60, 80)),
+			P(V(0.4, 2, 1.6), V(-1.6, 1.2, 0), C(220, 50, 60)),
+			P(V(0.4, 2, 1.6), V(1.6, 1.2, 0), C(220, 50, 60)),
+			P(V(1.6, 0.6, 1.6), V(0, 0.3, 0), C(255, 150, 40), M.Neon),
+		},
+	},
+	TwinATM = {
+		name = "Twin ATM", rarity = "Legendary", event = "Double Income", price = 250000, income = 2600,
+		parts = {
+			P(V(2.4, 5, 2), V(-1.4, 2.5, 0), C(60, 70, 90), M.Metal),
+			P(V(2.4, 5, 2), V(1.4, 2.5, 0), C(60, 70, 90), M.Metal),
+			P(V(1.8, 1.2, 0.2), V(-1.4, 3.6, -1.05), C(90, 220, 255), M.Neon),
+			P(V(1.8, 1.2, 0.2), V(1.4, 3.6, -1.05), C(90, 220, 255), M.Neon),
+			P(V(1.4, 0.3, 0.2), V(-1.4, 2.3, -1.05), C(120, 255, 140), M.Neon),
+			P(V(1.4, 0.3, 0.2), V(1.4, 2.3, -1.05), C(120, 255, 140), M.Neon),
+			P(V(5.4, 0.6, 2.2), V(0, 5.3, 0), C(255, 210, 60), M.Neon),
+		},
+	},
+	MeteorRockLamp = {
+		name = "Meteor Rock Lamp", rarity = "Mythic", event = "Meteor Shower", price = 900000, income = 7000,
+		parts = {
+			P(V(3.6, 0.8, 3.6), V(0, 0.4, 0), C(40, 35, 50), M.Slate),
+			P(V(3.2, 3.2, 3.2), V(0, 2.6, 0), C(80, 60, 100), M.Slate, BALL),
+			P(V(1.2, 1.2, 1.2), V(-1, 3.6, -1), C(170, 90, 255), M.Neon, BALL),
+			P(V(0.9, 0.9, 0.9), V(1.1, 2.4, -1.2), C(120, 200, 255), M.Neon, BALL),
+			P(V(1, 1, 1), V(0.6, 4.1, 0.6), C(255, 120, 60), M.Neon, BALL),
+		},
+	},
+	IceThrone = {
+		name = "Ice Throne", rarity = "Mythic", event = "Diamond Dust", price = 1100000, income = 8500,
+		parts = {
+			P(V(4, 1.6, 3.6), V(0, 0.8, 0), C(170, 230, 255), M.Ice),
+			P(V(3.4, 0.8, 3), V(0, 2, 0), C(200, 245, 255), M.Glass, { transparency = 0.2 }),
+			P(V(4, 6, 0.8), V(0, 4.4, 1.4), C(170, 230, 255), M.Ice),
+			P(V(0.8, 2.2, 0.8), V(-1.6, 8.3, 1.4), C(150, 230, 255), M.Neon, { rot = V(0, 45, 0) }),
+			P(V(0.8, 2.6, 0.8), V(0, 8.5, 1.4), C(150, 230, 255), M.Neon, { rot = V(0, 45, 0) }),
+			P(V(0.8, 2.2, 0.8), V(1.6, 8.3, 1.4), C(150, 230, 255), M.Neon, { rot = V(0, 45, 0) }),
+		},
+	},
+	MoneyVault = {
+		name = "Money Vault", rarity = "Mythic", event = "Money Rain", price = 1200000, income = 9500,
+		parts = {
+			P(V(5, 5, 4), V(0, 2.5, 0.3), C(110, 115, 125), M.DiamondPlate),
+			P(V(0.4, 3.4, 3.4), V(0, 2.7, -1.9), C(150, 155, 165), M.Metal, { shape = "Cylinder", rot = V(0, 90, 0) }),
+			P(V(0.4, 2.4, 0.3), V(0, 2.7, -2.15), C(255, 210, 60), M.Foil),
+			P(V(2.4, 0.4, 0.3), V(0, 2.7, -2.15), C(255, 210, 60), M.Foil),
+			P(V(2.4, 0.6, 1.2), V(-1.2, 5.3, 0), C(90, 220, 110), M.Neon),
+			P(V(2.4, 0.6, 1.2), V(1, 5.9, 0.4), C(90, 220, 110), M.Neon),
+		},
+	},
+	RainbowSlide = {
+		name = "Rainbow Slide", rarity = "Mythic", event = "Rainbow Party", price = 1400000, income = 11000,
+		parts = {
+			P(V(2, 6, 2), V(0, 3, 2), C(255, 255, 255), M.Foil),
+			P(V(1.6, 0.3, 6.5), V(0, 3.2, -0.6), C(255, 80, 80), M.Neon, { rot = V(-42, 0, 0) }),
+			P(V(0.3, 0.6, 6.5), V(-0.9, 3.4, -0.6), C(255, 210, 60), M.Neon, { rot = V(-42, 0, 0) }),
+			P(V(0.3, 0.6, 6.5), V(0.9, 3.4, -0.6), C(80, 160, 255), M.Neon, { rot = V(-42, 0, 0) }),
+			P(V(2.4, 0.4, 2.4), V(0, 6.2, 2), C(120, 255, 120), M.Neon),
+		},
+	},
+	StormCloudBed = {
+		name = "Storm Cloud Bed", rarity = "Mythic", event = "Secret Storm", price = 2000000, income = 15000,
+		parts = {
+			P(V(3, 3, 3), V(-1.6, 2.2, 0), C(90, 90, 110), M.SmoothPlastic, BALL),
+			P(V(3.6, 3.6, 3.6), V(0.4, 2.6, 0.4), C(110, 110, 130), M.SmoothPlastic, BALL),
+			P(V(3, 3, 3), V(2, 2.1, -0.5), C(90, 90, 110), M.SmoothPlastic, BALL),
+			P(V(5.6, 0.6, 3.6), V(0.2, 3.2, -0.2), C(220, 220, 240), M.Fabric),
+			P(V(0.4, 2.6, 0.2), V(-0.6, 1, -1.8), C(255, 240, 90), M.Neon, { rot = V(0, 0, 25) }),
+			P(V(0.4, 2, 0.2), V(1.4, 1, -1.8), C(255, 240, 90), M.Neon, { rot = V(0, 0, -25) }),
 		},
 	},
 }

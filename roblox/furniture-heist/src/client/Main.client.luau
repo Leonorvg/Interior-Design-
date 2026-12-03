@@ -89,12 +89,12 @@ gui.Parent = playerGui
 local cashFrame = Instance.new("Frame")
 cashFrame.AnchorPoint = Vector2.new(0.5, 0)
 cashFrame.Position = UDim2.new(0.5, 0, 0, 8)
-cashFrame.Size = UDim2.fromOffset(260, 74)
+cashFrame.Size = UDim2.fromOffset(170, 48)
 cashFrame.BackgroundColor3 = DARK
 cashFrame.BackgroundTransparency = 0.15
 cashFrame.Parent = gui
-corner(cashFrame, 16)
-stroke(cashFrame, Color3.fromRGB(255, 210, 80), 3)
+corner(cashFrame, 12)
+stroke(cashFrame, Color3.fromRGB(255, 210, 80), 2)
 local cashGradient = Instance.new("UIGradient")
 cashGradient.Rotation = 90
 cashGradient.Color = ColorSequence.new(Color3.fromRGB(80, 60, 130), Color3.fromRGB(30, 22, 50))
@@ -119,7 +119,7 @@ local rateLabel = label(cashFrame, {
 
 local eventFrame = Instance.new("Frame")
 eventFrame.AnchorPoint = Vector2.new(0.5, 0)
-eventFrame.Position = UDim2.new(0.5, 0, 0, 90)
+eventFrame.Position = UDim2.new(0.5, 0, 0, 62)
 eventFrame.Size = UDim2.fromOffset(420, 58)
 eventFrame.BackgroundColor3 = DARK
 eventFrame.BackgroundTransparency = 0.1
@@ -179,7 +179,7 @@ local rebirthButton = button(side, "♻ Rebirth", Color3.fromRGB(255, 150, 50), 
 local toastHolder = Instance.new("Frame")
 toastHolder.BackgroundTransparency = 1
 toastHolder.AnchorPoint = Vector2.new(0.5, 0)
-toastHolder.Position = UDim2.new(0.5, 0, 0, 156)
+toastHolder.Position = UDim2.new(0.5, 0, 0, 128)
 toastHolder.Size = UDim2.fromOffset(520, 220)
 toastHolder.Parent = gui
 local toastLayout = Instance.new("UIListLayout")
@@ -270,10 +270,10 @@ local function refreshPanel()
 	local cost = player:GetAttribute("RebirthCost") or Config.rebirthCost(rebirths)
 	local nextMult = Config.multiplier(rebirths + 1)
 	if rebirths >= Config.MAX_REBIRTHS then
-		panelInfo.Text = ("👑 MAX REBIRTH (%d/%d)!\nYou have every floor. Amazing!"):format(rebirths, Config.MAX_REBIRTHS)
+		panelInfo.Text = ("👑 MAX REBIRTH (%d/%d)!\nYou have %d furniture spots. Amazing!"):format(rebirths, Config.MAX_REBIRTHS, Config.slotCount(rebirths))
 		return
 	end
-	panelInfo.Text = ("Rebirth %d/%d • Cost: %s\nIncome x%s + a NEW FLOOR (10 more slots)\nYour cash and furniture will reset!"):format(rebirths + 1, Config.MAX_REBIRTHS, Config.money(cost), tostring(nextMult))
+	panelInfo.Text = ("Rebirth %d/%d • Cost: %s\nIncome x%s + 1 more furniture spot\nYour cash and furniture will reset!"):format(rebirths + 1, Config.MAX_REBIRTHS, Config.money(cost), tostring(nextMult))
 end
 
 rebirthButton.Activated:Connect(function()

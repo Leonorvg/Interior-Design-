@@ -181,6 +181,10 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 		id, mut = itemId, mutation or "None"
 	else
 		id, mut = Conveyor.roll(mods)
+		-- During an event, sometimes drop its special item instead
+		if mods.eventItem and Config.Items[mods.eventItem] and math.random() < Config.EVENT_ITEM_CHANCE then
+			id = mods.eventItem
+		end
 	end
 	if not Config.Mutations[mut] then
 		mut = "None"
@@ -228,7 +232,9 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 	table.insert(items, entry)
 
 	local rarityIndex = Config.rarityIndex(def.rarity)
-	if rarityIndex >= 6 or mut == "Rainbow" or mut == "Cosmic" then
+	if def.event then
+		notify(nil, "⭐ EVENT ITEM: " .. Config.itemLabel(id, mut) .. " is on the conveyor!", Config.Rarities[def.rarity].color)
+	elseif rarityIndex >= 6 or mut == "Rainbow" or mut == "Cosmic" then
 		notify(nil, "‼ A " .. string.upper(def.rarity) .. " " .. Config.itemLabel(id, mut) .. " is on the conveyor!", Config.Rarities[def.rarity].color)
 	end
 end

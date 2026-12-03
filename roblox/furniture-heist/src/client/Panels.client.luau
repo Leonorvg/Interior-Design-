@@ -497,7 +497,7 @@ do
 			label(cell, {
 				Size = UDim2.new(1, -8, 0, 18),
 				Position = UDim2.fromOffset(4, 42),
-				Text = def.rarity,
+				Text = if def.event then "⭐ " .. def.event else def.rarity,
 				TextColor3 = rarityColor(def.rarity),
 			})
 			-- One dot per mutation: lit up when you've owned that version
