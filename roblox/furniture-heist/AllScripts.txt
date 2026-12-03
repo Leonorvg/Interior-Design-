@@ -988,7 +988,7 @@ function World.build()
 	map.Parent = workspace
 
 	-- Ground and walkway
-	-- (Grass is real terrain, created in Decor.luau.)
+	-- (The grass ground is created in Decor.luau.)
 	part(map, Vector3.new(50, 0.2, 360), CFrame.new(0, 0.1, 0), Color3.fromRGB(226, 212, 190), Enum.Material.Pavement)
 
 	-- Conveyor
@@ -1060,7 +1060,7 @@ NAME:    Decor
 ======================================================================
 ----- START (copy below this line) -----
 --[[
-	Visual polish: lighting and post-processing, terrain grass and ponds, the
+	Visual polish: lighting and post-processing, grass ground and ponds, the
 	big title sign, lamp posts, gardens, and per-room decorations.
 ]]
 
@@ -1133,25 +1133,19 @@ local function groundPart()
 	part(map, Vector3.new(440, 1, 440), CFrame.new(0, -0.5, 0), Color3.fromRGB(105, 190, 85), Enum.Material.Grass)
 end
 
-local function setupTerrain()
-	local terrain = workspace:FindFirstChildOfClass("Terrain")
-	if not terrain then
-		groundPart()
-		return
-	end
-	terrain:Clear()
-	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 190, 85))
-	terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(235, 215, 165))
-	terrain:FillBlock(CFrame.new(0, -4, 0), Vector3.new(440, 8, 440), Enum.Material.Grass)
-
-	-- Two ponds out past the trees
+-- Ground is a flat grass part whose top is exactly y = 0, so every floor,
+-- path and pad (all at y >= 0) always sits on top of it. Terrain is left
+-- alone, so anything you sculpt with Studio's terrain tools stays.
+local function setupGround()
+	groundPart()
+	local map = workspace:FindFirstChild("Map") or workspace
 	for _, x in { -172, 172 } do
-		terrain:FillBlock(CFrame.new(x, -2, -60), Vector3.new(36, 4, 52), Enum.Material.Sand)
-		terrain:FillBlock(CFrame.new(x, -2, -60), Vector3.new(28, 4, 44), Enum.Material.Water)
+		part(map, Vector3.new(36, 1, 52), CFrame.new(x, -0.45, -60), Color3.fromRGB(235, 215, 165), Enum.Material.Sand)
+		part(map, Vector3.new(28, 1, 44), CFrame.new(x, -0.4, -60), Color3.fromRGB(70, 170, 220), Enum.Material.Glass, {
+			Transparency = 0.15,
+			Reflectance = 0.25,
+		})
 	end
-	terrain.WaterColor = Color3.fromRGB(70, 170, 220)
-	terrain.WaterTransparency = 0.6
-	terrain.WaterWaveSize = 0.1
 end
 
 local function signFace(adornee: BasePart, face: Enum.NormalId, text: string)
@@ -1308,9 +1302,7 @@ end
 
 function Decor.apply(plots)
 	try("lighting", setupLighting)
-	if not try("terrain", setupTerrain) then
-		try("ground", groundPart)
-	end
+	try("ground", setupGround)
 
 	local map = workspace:FindFirstChild("Map") or workspace
 	try("title sign", function()

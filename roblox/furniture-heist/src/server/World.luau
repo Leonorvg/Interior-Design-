@@ -235,7 +235,7 @@ function World.build()
 	map.Parent = workspace
 
 	-- Ground and walkway
-	-- (Grass is real terrain, created in Decor.luau.)
+	-- (The grass ground is created in Decor.luau.)
 	part(map, Vector3.new(50, 0.2, 360), CFrame.new(0, 0.1, 0), Color3.fromRGB(226, 212, 190), Enum.Material.Pavement)
 
 	-- Conveyor
