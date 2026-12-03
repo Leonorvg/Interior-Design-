@@ -14,6 +14,7 @@ right now:
 | Idle income | Every item makes cash each second. Step on the green pad behind it to collect. |
 | Defend your base | Lock pad (45s laser door) and a **Bonk Bat** that makes thieves drop what they're carrying. |
 | Rebirths | Reset for a permanent +50% income multiplier per rebirth. |
+| Leaderboards | All-time top 10 boards for Most Money, Most Rebirths and Most Time Played. |
 
 Everything, including the map, the 16 furniture models and the UI, is built
 from parts in code. No uploaded assets are needed.
@@ -67,7 +68,8 @@ ServerScriptService
    ├─ Data        (ModuleScript)  ← src/server/Data.luau
    ├─ ItemBuilder (ModuleScript)  ← src/server/ItemBuilder.luau
    ├─ Decor       (ModuleScript)  ← src/server/Decor.luau
-   └─ Admin       (ModuleScript)  ← src/server/Admin.luau
+   ├─ Admin       (ModuleScript)  ← src/server/Admin.luau
+   └─ Leaderboards (Script)       ← src/server/Leaderboards.server.luau
 StarterPlayer
 └─ StarterPlayerScripts
    └─ Main (LocalScript)          ← src/client/Main.client.luau

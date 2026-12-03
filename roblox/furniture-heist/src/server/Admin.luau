@@ -1,24 +1,22 @@
---[[
-	Admin chat commands. Only admins can use them:
-	  - the game's owner (or the owner of the group that owns it)
-	  - anyone listed in ADMINS below
-	  - everyone while testing in Roblox Studio
-
-	Commands (type /cmds in chat to see them in-game):
-	  /give 1m                      give yourself $1,000,000
-	  /give 500k Bob                give Bob $500,000
-	  /give item InfinityCouch      give yourself an item
-	  /give item HotTub Rainbow Bob give Bob a Rainbow Hot Tub
-	  /give rebirth 2               give yourself 2 rebirths
-	  /event Meteor Shower          start an event (/event for a random one)
-	  /drop InfinityCouch Cosmic    put an item on the conveyor
-	  /cmds                         show this list
-
-	To add it to a game: put this ModuleScript (named Admin) in the same folder
-	as the Main script, and add these two lines at the bottom of Main:
-		local Admin = require(script.Parent.Admin)
-		Admin.init(notify)
-]]
+-- Admin chat commands. Only admins can use them:
+--   - the game's owner (or the owner of the group that owns it)
+--   - anyone listed in ADMINS below
+--   - everyone while testing in Roblox Studio
+--
+-- Commands (type /cmds in chat to see them in-game):
+--   /give 1m                      give yourself $1,000,000
+--   /give 500k Bob                give Bob $500,000
+--   /give item InfinityCouch      give yourself an item
+--   /give item HotTub Rainbow Bob give Bob a Rainbow Hot Tub
+--   /give rebirth 2               give yourself 2 rebirths
+--   /event Meteor Shower          start an event (/event for a random one)
+--   /drop InfinityCouch Cosmic    put an item on the conveyor
+--   /cmds                         show this list
+--
+-- To add it to a game: put this ModuleScript (named Admin) in the same folder
+-- as the Main script, and add these two lines at the bottom of Main:
+-- 	local Admin = require(script.Parent.Admin)
+-- 	Admin.init(notify)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")

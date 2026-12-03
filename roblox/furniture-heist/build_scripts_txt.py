@@ -12,6 +12,7 @@ ORDER = [
     ("src/server/World.luau", "ModuleScript", "World", SERVER),
     ("src/server/Decor.luau", "ModuleScript", "Decor", SERVER),
     ("src/server/Admin.luau", "ModuleScript", "Admin", SERVER),
+    ("src/server/Leaderboards.server.luau", "Script", "Leaderboards", SERVER),
     ("src/server/Plots.luau", "ModuleScript", "Plots", SERVER),
     ("src/server/Conveyor.luau", "ModuleScript", "Conveyor", SERVER),
     ("src/server/Events.luau", "ModuleScript", "Events", SERVER),
