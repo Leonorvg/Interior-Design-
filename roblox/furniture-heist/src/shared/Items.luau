@@ -39,6 +39,8 @@ Items.order = {
 	"BargainBin", "ConveyorCouch", "SunsetSofa", "LuckyCloverChair", "DiscoDanceFloor",
 	"RocketChair", "TwinATM", "MeteorRockLamp", "IceThrone", "MoneyVault",
 	"RainbowSlide", "StormCloudBed",
+	-- Admin only: never drops and never comes from crates. Spawn it with /give item or /drop.
+	"AdminGamingDesk",
 }
 
 Items.defs = {
@@ -354,6 +356,50 @@ Items.defs = {
 			P(V(0.6, 2.6, 0.6), V(0, 6.6, 3.3), C(255, 215, 90), M.Neon, { rot = V(-15, 0, 0) }),
 		},
 	},
+	-- ADMIN ITEM -----------------------------------------------------------------
+	AdminGamingDesk = {
+		name = "Admin Gaming Desk", rarity = "Admin", adminOnly = true, price = 100000000, income = 500000,
+		parts = {
+			-- Desk
+			P(V(7.4, 0.4, 3), V(0, 3, 1.4), C(18, 18, 24), M.Metal),
+			P(V(0.4, 2.8, 3), V(-3.5, 1.4, 1.4), C(18, 18, 24), M.Metal),
+			P(V(0.4, 2.8, 3), V(3.5, 1.4, 1.4), C(18, 18, 24), M.Metal),
+			P(V(7.4, 0.15, 0.15), V(0, 3.22, -0.1), C(0, 255, 90), M.Neon),
+			P(V(0.12, 2.6, 0.12), V(-3.5, 1.4, -0.1), C(0, 255, 90), M.Neon),
+			P(V(0.12, 2.6, 0.12), V(3.5, 1.4, -0.1), C(0, 255, 90), M.Neon),
+			-- Main monitor
+			P(V(0.4, 1.2, 0.4), V(0, 3.8, 2.3), C(30, 30, 36), M.Metal),
+			P(V(4.4, 2.7, 0.3), V(0, 5.3, 2.3), C(10, 10, 14), M.Metal),
+			P(V(4.1, 2.4, 0.05), V(0, 5.3, 2.12), C(5, 25, 12), M.SmoothPlastic, {
+				text = "ADMIN PANEL\n> /give 1m\n> /fly  /speed\n> /kick  /take\nACCESS: OWNER",
+			}),
+			-- Side monitors, angled in
+			P(V(2.6, 1.9, 0.3), V(-3.3, 4.9, 1.7), C(10, 10, 14), M.Metal, { rot = V(0, 25, 0) }),
+			P(V(2.4, 1.7, 0.05), V(-3.37, 4.9, 1.53), C(5, 25, 12), M.SmoothPlastic, {
+				rot = V(0, 25, 0),
+				text = "ACCESS\nGRANTED",
+			}),
+			P(V(2.6, 1.9, 0.3), V(3.3, 4.9, 1.7), C(10, 10, 14), M.Metal, { rot = V(0, -25, 0) }),
+			P(V(2.4, 1.7, 0.05), V(3.37, 4.9, 1.53), C(5, 25, 12), M.SmoothPlastic, {
+				rot = V(0, -25, 0),
+				text = "01001000\n10110101\n11010010",
+			}),
+			-- Keyboard, mouse, PC tower
+			P(V(2.8, 0.15, 0.9), V(0, 3.28, 0.7), C(25, 25, 30)),
+			P(V(2.8, 0.05, 0.05), V(0, 3.3, 0.24), C(0, 255, 90), M.Neon),
+			P(V(0.45, 0.15, 0.65), V(2, 3.28, 0.7), C(25, 25, 30)),
+			P(V(1.3, 2.6, 2.4), V(2.3, 1.3, 1.6), C(15, 15, 20), M.Metal),
+			P(V(0.1, 2.2, 0.1), V(2.3, 1.3, 0.38), C(0, 255, 90), M.Neon),
+			-- Gaming chair (back faces you)
+			P(V(2.2, 0.3, 2.2), V(0, 0.15, -1.8), C(20, 20, 24), M.Metal),
+			P(V(0.4, 1.6, 0.4), V(0, 1.1, -1.8), C(40, 40, 46), M.Metal),
+			P(V(2.6, 0.6, 2.4), V(0, 2.2, -1.8), C(15, 15, 18), M.Fabric),
+			P(V(2.6, 3.4, 0.5), V(0, 4.1, -2.9), C(15, 15, 18), M.Fabric),
+			P(V(0.5, 3.2, 0.1), V(0, 4.1, -3.17), C(0, 255, 90), M.Neon),
+			P(V(1.8, 0.8, 0.5), V(0, 6.2, -2.9), C(15, 15, 18), M.Fabric),
+		},
+	},
+
 	-- EVENT ITEMS (event = the event they drop in) ------------------------------
 	BargainBin = {
 		name = "Bargain Bin", rarity = "Epic", event = "Clearance Sale", price = 30000, income = 400,

@@ -36,7 +36,7 @@ local H=game:GetService("HttpService") local was=H.HttpEnabled H.HttpEnabled=tru
 ------------------------------------------------------------
 WHAT'S NEW
 ------------------------------------------------------------
-- SPOTS: every rebirth unlocks +1 furniture spot (max rebirth 25 = 35 spots).
+- SPOTS: every rebirth unlocks +1 furniture spot (max rebirth 30 = 40 spots).
   When a floor is full, the next spots are on a new floor.
   Blue UP pad / orange DOWN pad = elevator. Grey spots say which rebirth
   unlocks them.
@@ -56,6 +56,10 @@ WHAT'S NEW
 - 7 new events: Money Rain, Double Income, Speed Frenzy, Secret Storm,
   Rainbow Party, Diamond Dust, Fast Belt.
 - The cash box at the top of the screen is smaller.
+- ADMIN GAMING DESK: the rarest thing in the game (ADMIN rarity, $500K/s).
+  It never drops by itself - only an admin can spawn it:
+      /give item admin gaming desk       (straight into your room)
+      /drop admin gaming desk            (on the conveyor for anyone to grab!)
 - Leaderboards are included (Money, Rebirths, Time Played).
 
 ------------------------------------------------------------

@@ -497,7 +497,7 @@ do
 			label(cell, {
 				Size = UDim2.new(1, -8, 0, 18),
 				Position = UDim2.fromOffset(4, 42),
-				Text = if def.event then "⭐ " .. def.event else def.rarity,
+				Text = if def.adminOnly then "🖥 ADMIN ONLY" elseif def.event then "⭐ " .. def.event else def.rarity,
 				TextColor3 = rarityColor(def.rarity),
 			})
 			-- One dot per mutation: lit up when you've owned that version
@@ -510,8 +510,21 @@ do
 				dot.Parent = cell
 			end
 		end
-		local bonus = if items == #Config.ItemOrder then "  ✅ +25% income!" else "  (find them all for +25% income)"
-		header.Text = ("Found %d / %d furniture • %d / %d versions"):format(items, #Config.ItemOrder, total, #Config.ItemOrder * #MUTATIONS) .. bonus
+		local needed = 0
+		local have = 0
+		for _, id in Config.ItemOrder do
+			if not Config.Items[id].adminOnly then
+				needed += 1
+				for _, m in MUTATIONS do
+					if found[id .. "|" .. m] then
+						have += 1
+						break
+					end
+				end
+			end
+		end
+		local bonus = if have >= needed then "  ✅ +25% income!" else "  (find them all for +25% income)"
+		header.Text = ("Found %d / %d furniture • %d versions"):format(have, needed, total) .. bonus
 	end
 	player:GetAttributeChangedSignal("IndexJson"):Connect(function()
 		rerender("Index")

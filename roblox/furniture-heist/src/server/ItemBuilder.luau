@@ -95,6 +95,24 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 		local rot = pd.rot or Vector3.zero
 		part.CFrame = CFrame.new(pd.pos) * CFrame.Angles(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z))
 		applyMutation(part, mut, index)
+		if pd.text then
+			-- Glowing text on the front of the part (monitor screens)
+			local gui = Instance.new("SurfaceGui")
+			gui.Face = Enum.NormalId.Front
+			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			gui.PixelsPerStud = 60
+			gui.LightInfluence = 0
+			gui.Parent = part
+			local screen = Instance.new("TextLabel")
+			screen.Size = UDim2.fromScale(1, 1)
+			screen.BackgroundColor3 = Color3.fromRGB(0, 12, 4)
+			screen.Font = Enum.Font.Code
+			screen.TextScaled = true
+			screen.TextColor3 = Color3.fromRGB(0, 255, 90)
+			screen.TextXAlignment = Enum.TextXAlignment.Left
+			screen.Text = pd.text
+			screen.Parent = gui
+		end
 		part.Parent = model
 		top = math.max(top, pd.pos.Y + pd.size.Y / 2)
 	end

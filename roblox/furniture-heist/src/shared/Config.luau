@@ -35,7 +35,7 @@ Config.WALK_TO_ROOM_SPEED = 9 -- studs / second a bought item walks to its room 
 Config.REBIRTH_BASE = 250000
 Config.REBIRTH_GROWTH = 4
 Config.REBIRTH_BONUS = 0.5 -- +50% income per rebirth
-Config.MAX_REBIRTHS = 25
+Config.MAX_REBIRTHS = 30 -- 10 + 30 = 40 spots = 4 full floors
 Config.FLOOR_HEIGHT = 11.3 -- studs between floors
 
 -- Upgrades (bought with cash, kept after rebirth)
@@ -103,6 +103,8 @@ Config.Rarities = {
 	Legendary = { weight = 3.5, color = Color3.fromRGB(255, 190, 40) },
 	Mythic = { weight = 1.2, color = Color3.fromRGB(255, 70, 90) },
 	Secret = { weight = 0.3, color = Color3.fromRGB(30, 30, 30) },
+	-- Not in RarityOrder, so it never drops: only admins can spawn it.
+	Admin = { weight = 0, color = Color3.fromRGB(0, 255, 90) },
 }
 
 -- Checked rarest-first; the first one that rolls wins.
@@ -283,8 +285,8 @@ for _, rarity in Config.RarityOrder do
 	Config.ItemsByRarity[rarity] = {}
 end
 for _, id in Items.order do
-	-- Event items never drop normally (or from crates)
-	if not Items.defs[id].event then
+	-- Event and admin items never drop normally (or from crates)
+	if not Items.defs[id].event and not Items.defs[id].adminOnly then
 		table.insert(Config.ItemsByRarity[Items.defs[id].rarity], id)
 	end
 end
@@ -300,6 +302,9 @@ function Config.extraFloors(rebirths: number): number
 end
 
 function Config.rarityIndex(rarity: string): number
+	if rarity == "Admin" then
+		return #Config.RarityOrder + 1
+	end
 	return table.find(Config.RarityOrder, rarity) or 1
 end
 
@@ -337,7 +342,7 @@ end
 
 -- Formatting -----------------------------------------------------------------
 
-local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx" }
+local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
 
 function Config.short(n: number): string
 	n = math.floor(n)

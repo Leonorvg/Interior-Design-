@@ -196,7 +196,7 @@ function Data.indexComplete(player: Player): boolean
 		end
 	end
 	for _, id in Config.ItemOrder do
-		if not found[id] then
+		if not found[id] and not Config.Items[id].adminOnly then
 			return false
 		end
 	end

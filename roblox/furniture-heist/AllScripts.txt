@@ -56,7 +56,7 @@ Config.WALK_TO_ROOM_SPEED = 9 -- studs / second a bought item walks to its room 
 Config.REBIRTH_BASE = 250000
 Config.REBIRTH_GROWTH = 4
 Config.REBIRTH_BONUS = 0.5 -- +50% income per rebirth
-Config.MAX_REBIRTHS = 25
+Config.MAX_REBIRTHS = 30 -- 10 + 30 = 40 spots = 4 full floors
 Config.FLOOR_HEIGHT = 11.3 -- studs between floors
 
 -- Upgrades (bought with cash, kept after rebirth)
@@ -124,6 +124,8 @@ Config.Rarities = {
 	Legendary = { weight = 3.5, color = Color3.fromRGB(255, 190, 40) },
 	Mythic = { weight = 1.2, color = Color3.fromRGB(255, 70, 90) },
 	Secret = { weight = 0.3, color = Color3.fromRGB(30, 30, 30) },
+	-- Not in RarityOrder, so it never drops: only admins can spawn it.
+	Admin = { weight = 0, color = Color3.fromRGB(0, 255, 90) },
 }
 
 -- Checked rarest-first; the first one that rolls wins.
@@ -304,8 +306,8 @@ for _, rarity in Config.RarityOrder do
 	Config.ItemsByRarity[rarity] = {}
 end
 for _, id in Items.order do
-	-- Event items never drop normally (or from crates)
-	if not Items.defs[id].event then
+	-- Event and admin items never drop normally (or from crates)
+	if not Items.defs[id].event and not Items.defs[id].adminOnly then
 		table.insert(Config.ItemsByRarity[Items.defs[id].rarity], id)
 	end
 end
@@ -321,6 +323,9 @@ function Config.extraFloors(rebirths: number): number
 end
 
 function Config.rarityIndex(rarity: string): number
+	if rarity == "Admin" then
+		return #Config.RarityOrder + 1
+	end
 	return table.find(Config.RarityOrder, rarity) or 1
 end
 
@@ -358,7 +363,7 @@ end
 
 -- Formatting -----------------------------------------------------------------
 
-local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx" }
+local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
 
 function Config.short(n: number): string
 	n = math.floor(n)
@@ -432,6 +437,8 @@ Items.order = {
 	"BargainBin", "ConveyorCouch", "SunsetSofa", "LuckyCloverChair", "DiscoDanceFloor",
 	"RocketChair", "TwinATM", "MeteorRockLamp", "IceThrone", "MoneyVault",
 	"RainbowSlide", "StormCloudBed",
+	-- Admin only: never drops and never comes from crates. Spawn it with /give item or /drop.
+	"AdminGamingDesk",
 }
 
 Items.defs = {
@@ -747,6 +754,50 @@ Items.defs = {
 			P(V(0.6, 2.6, 0.6), V(0, 6.6, 3.3), C(255, 215, 90), M.Neon, { rot = V(-15, 0, 0) }),
 		},
 	},
+	-- ADMIN ITEM -----------------------------------------------------------------
+	AdminGamingDesk = {
+		name = "Admin Gaming Desk", rarity = "Admin", adminOnly = true, price = 100000000, income = 500000,
+		parts = {
+			-- Desk
+			P(V(7.4, 0.4, 3), V(0, 3, 1.4), C(18, 18, 24), M.Metal),
+			P(V(0.4, 2.8, 3), V(-3.5, 1.4, 1.4), C(18, 18, 24), M.Metal),
+			P(V(0.4, 2.8, 3), V(3.5, 1.4, 1.4), C(18, 18, 24), M.Metal),
+			P(V(7.4, 0.15, 0.15), V(0, 3.22, -0.1), C(0, 255, 90), M.Neon),
+			P(V(0.12, 2.6, 0.12), V(-3.5, 1.4, -0.1), C(0, 255, 90), M.Neon),
+			P(V(0.12, 2.6, 0.12), V(3.5, 1.4, -0.1), C(0, 255, 90), M.Neon),
+			-- Main monitor
+			P(V(0.4, 1.2, 0.4), V(0, 3.8, 2.3), C(30, 30, 36), M.Metal),
+			P(V(4.4, 2.7, 0.3), V(0, 5.3, 2.3), C(10, 10, 14), M.Metal),
+			P(V(4.1, 2.4, 0.05), V(0, 5.3, 2.12), C(5, 25, 12), M.SmoothPlastic, {
+				text = "ADMIN PANEL\n> /give 1m\n> /fly  /speed\n> /kick  /take\nACCESS: OWNER",
+			}),
+			-- Side monitors, angled in
+			P(V(2.6, 1.9, 0.3), V(-3.3, 4.9, 1.7), C(10, 10, 14), M.Metal, { rot = V(0, 25, 0) }),
+			P(V(2.4, 1.7, 0.05), V(-3.37, 4.9, 1.53), C(5, 25, 12), M.SmoothPlastic, {
+				rot = V(0, 25, 0),
+				text = "ACCESS\nGRANTED",
+			}),
+			P(V(2.6, 1.9, 0.3), V(3.3, 4.9, 1.7), C(10, 10, 14), M.Metal, { rot = V(0, -25, 0) }),
+			P(V(2.4, 1.7, 0.05), V(3.37, 4.9, 1.53), C(5, 25, 12), M.SmoothPlastic, {
+				rot = V(0, -25, 0),
+				text = "01001000\n10110101\n11010010",
+			}),
+			-- Keyboard, mouse, PC tower
+			P(V(2.8, 0.15, 0.9), V(0, 3.28, 0.7), C(25, 25, 30)),
+			P(V(2.8, 0.05, 0.05), V(0, 3.3, 0.24), C(0, 255, 90), M.Neon),
+			P(V(0.45, 0.15, 0.65), V(2, 3.28, 0.7), C(25, 25, 30)),
+			P(V(1.3, 2.6, 2.4), V(2.3, 1.3, 1.6), C(15, 15, 20), M.Metal),
+			P(V(0.1, 2.2, 0.1), V(2.3, 1.3, 0.38), C(0, 255, 90), M.Neon),
+			-- Gaming chair (back faces you)
+			P(V(2.2, 0.3, 2.2), V(0, 0.15, -1.8), C(20, 20, 24), M.Metal),
+			P(V(0.4, 1.6, 0.4), V(0, 1.1, -1.8), C(40, 40, 46), M.Metal),
+			P(V(2.6, 0.6, 2.4), V(0, 2.2, -1.8), C(15, 15, 18), M.Fabric),
+			P(V(2.6, 3.4, 0.5), V(0, 4.1, -2.9), C(15, 15, 18), M.Fabric),
+			P(V(0.5, 3.2, 0.1), V(0, 4.1, -3.17), C(0, 255, 90), M.Neon),
+			P(V(1.8, 0.8, 0.5), V(0, 6.2, -2.9), C(15, 15, 18), M.Fabric),
+		},
+	},
+
 	-- EVENT ITEMS (event = the event they drop in) ------------------------------
 	BargainBin = {
 		name = "Bargain Bin", rarity = "Epic", event = "Clearance Sale", price = 30000, income = 400,
@@ -3652,7 +3703,9 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 	table.insert(items, entry)
 
 	local rarityIndex = Config.rarityIndex(def.rarity)
-	if def.event then
+	if def.adminOnly then
+		notify(nil, "🖥 AN ADMIN SPAWNED THE " .. string.upper(Config.itemLabel(id, mut)) .. "! GRAB IT!", Config.Rarities.Admin.color)
+	elseif def.event then
 		notify(nil, "⭐ EVENT ITEM: " .. Config.itemLabel(id, mut) .. " is on the conveyor!", Config.Rarities[def.rarity].color)
 	elseif rarityIndex >= 6 or mut == "Rainbow" or mut == "Cosmic" then
 		notify(nil, "‼ A " .. string.upper(def.rarity) .. " " .. Config.itemLabel(id, mut) .. " is on the conveyor!", Config.Rarities[def.rarity].color)
@@ -4542,7 +4595,7 @@ function Data.indexComplete(player: Player): boolean
 		end
 	end
 	for _, id in Config.ItemOrder do
-		if not found[id] then
+		if not found[id] and not Config.Items[id].adminOnly then
 			return false
 		end
 	end
@@ -4772,6 +4825,24 @@ function ItemBuilder.build(itemId: string, mutation: string?, opts: { [string]: 
 		local rot = pd.rot or Vector3.zero
 		part.CFrame = CFrame.new(pd.pos) * CFrame.Angles(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z))
 		applyMutation(part, mut, index)
+		if pd.text then
+			-- Glowing text on the front of the part (monitor screens)
+			local gui = Instance.new("SurfaceGui")
+			gui.Face = Enum.NormalId.Front
+			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			gui.PixelsPerStud = 60
+			gui.LightInfluence = 0
+			gui.Parent = part
+			local screen = Instance.new("TextLabel")
+			screen.Size = UDim2.fromScale(1, 1)
+			screen.BackgroundColor3 = Color3.fromRGB(0, 12, 4)
+			screen.Font = Enum.Font.Code
+			screen.TextScaled = true
+			screen.TextColor3 = Color3.fromRGB(0, 255, 90)
+			screen.TextXAlignment = Enum.TextXAlignment.Left
+			screen.Text = pd.text
+			screen.Parent = gui
+		end
 		part.Parent = model
 		top = math.max(top, pd.pos.Y + pd.size.Y / 2)
 	end
@@ -6648,7 +6719,7 @@ do
 			label(cell, {
 				Size = UDim2.new(1, -8, 0, 18),
 				Position = UDim2.fromOffset(4, 42),
-				Text = if def.event then "⭐ " .. def.event else def.rarity,
+				Text = if def.adminOnly then "🖥 ADMIN ONLY" elseif def.event then "⭐ " .. def.event else def.rarity,
 				TextColor3 = rarityColor(def.rarity),
 			})
 			-- One dot per mutation: lit up when you've owned that version
@@ -6661,8 +6732,21 @@ do
 				dot.Parent = cell
 			end
 		end
-		local bonus = if items == #Config.ItemOrder then "  ✅ +25% income!" else "  (find them all for +25% income)"
-		header.Text = ("Found %d / %d furniture • %d / %d versions"):format(items, #Config.ItemOrder, total, #Config.ItemOrder * #MUTATIONS) .. bonus
+		local needed = 0
+		local have = 0
+		for _, id in Config.ItemOrder do
+			if not Config.Items[id].adminOnly then
+				needed += 1
+				for _, m in MUTATIONS do
+					if found[id .. "|" .. m] then
+						have += 1
+						break
+					end
+				end
+			end
+		end
+		local bonus = if have >= needed then "  ✅ +25% income!" else "  (find them all for +25% income)"
+		header.Text = ("Found %d / %d furniture • %d versions"):format(have, needed, total) .. bonus
 	end
 	player:GetAttributeChangedSignal("IndexJson"):Connect(function()
 		rerender("Index")

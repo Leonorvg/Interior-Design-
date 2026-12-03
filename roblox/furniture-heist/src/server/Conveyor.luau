@@ -232,7 +232,9 @@ function Conveyor.spawn(itemId: string?, mutation: string?)
 	table.insert(items, entry)
 
 	local rarityIndex = Config.rarityIndex(def.rarity)
-	if def.event then
+	if def.adminOnly then
+		notify(nil, "🖥 AN ADMIN SPAWNED THE " .. string.upper(Config.itemLabel(id, mut)) .. "! GRAB IT!", Config.Rarities.Admin.color)
+	elseif def.event then
 		notify(nil, "⭐ EVENT ITEM: " .. Config.itemLabel(id, mut) .. " is on the conveyor!", Config.Rarities[def.rarity].color)
 	elseif rarityIndex >= 6 or mut == "Rainbow" or mut == "Cosmic" then
 		notify(nil, "‼ A " .. string.upper(def.rarity) .. " " .. Config.itemLabel(id, mut) .. " is on the conveyor!", Config.Rarities[def.rarity].color)
